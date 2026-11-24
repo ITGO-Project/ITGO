@@ -19,8 +19,9 @@ const browser = await chromium.launch(
   process.env.ITGO_BROWSER_CHANNEL ? { channel: process.env.ITGO_BROWSER_CHANNEL } : {},
 );
 const mobile = {
-  viewport: rehearsal ? { width: 390, height: 822 } : captureViewport,
-  deviceScaleFactor: rehearsal ? 1 : captureScale,
+  // Render slide stills at three times the 280 by 590 screen inside the deck's phones.
+  viewport: rehearsal ? { width: 420, height: 885 } : captureViewport,
+  deviceScaleFactor: rehearsal ? 2 : captureScale,
   isMobile: true,
   hasTouch: true,
   locale: "ko-KR",
@@ -44,7 +45,7 @@ async function shot(p, name) {
     await Promise.all(visible.map((image) => image.decode()));
   });
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name);
-  await p.screenshot({ path: path.join(screens, name + ".png"), animations: "disabled", scale: "css" });
+  await p.screenshot({ path: path.join(screens, name + ".png"), animations: "disabled", scale: rehearsal ? "device" : "css" });
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let foreground = tour,
@@ -54,18 +55,18 @@ let foreground = tour,
 const touches = [], samples = [];
 const touchscreens = new Map();
 let recordedPresses = 0;
-if (!rehearsal) {
-  for (const [page, actor] of [[tour, "traveler"], [terminal, "merchant"]]) {
+for (const [page, actor] of [[tour, "traveler"], [terminal, "merchant"]]) {
+  await page.addInitScript(() => {
+    addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = "* { -webkit-tap-highlight-color: transparent !important; }";
+      document.head.appendChild(style);
+    }, { once: true });
+  });
+  if (!rehearsal) {
     touchscreens.set(page, await page.context().newCDPSession(page));
     await page.exposeBinding("recordFilmTouch", (_, tap) => {
       if (recording && foreground === page) touches.push({ ...tap, actor });
-    });
-    await page.addInitScript(() => {
-      addEventListener("DOMContentLoaded", () => {
-        const style = document.createElement("style");
-        style.textContent = "* { -webkit-tap-highlight-color: transparent !important; }";
-        document.head.appendChild(style);
-      }, { once: true });
     });
   }
 }
@@ -132,6 +133,12 @@ try {
       if (d?.reason === 5) reuse = d;
     }
   });
+  if (rehearsal) {
+    const passButton = await btn(tour, "이 코스의 패스 보기").boundingBox();
+    const navigation = await tour.getByRole("navigation", { name: "여행 메뉴" }).boundingBox();
+    assert.ok(passButton && navigation && passButton.y + passButton.height <= navigation.y,
+      "The course screenshot must show the pass button above the navigation");
+  }
   await shot(tour, "course");
   await at(0.8);
   await tap(btn(tour, "부산"));
@@ -229,6 +236,7 @@ try {
   await btn(tour, "닫기").click();
   await btn(tour, "여행 기록").click();
   await tour.getByRole("heading", { name: "방문한 가게" }).waitFor();
+  if (rehearsal) await tour.locator(".toast").waitFor({ state: "hidden" });
   await shot(tour, "report");
   await at(41.95);
   await tap(accepted);

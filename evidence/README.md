@@ -24,7 +24,24 @@
 
 11월 25일 GitHub에서 새로 받은 코드로 웹·서버·컨트랙트를 빌드하고 빈 PostgreSQL과 로컬 EVM에서 55초 데모를 재현했습니다. 새로 발급한 쿠폰 #2는 블록 19에서 첫 주문에 1,000원 할인을 적용했고 블록 20에서 다음 주문을 거절했습니다. 서버·DB·체인을 재시작한 뒤에도 두 주문의 거래 해시가 녹화 때와 일치했고, 카페 집계는 사용 1건·거절 1건·할인 합계 1,000원이었습니다. 같은 환경에서 스마트컨트랙트 테스트 106개, API 통합 검증, 모바일·데스크톱 브라우저 리허설도 통과했습니다. [검증한 소스 버전](https://github.com/ITGO-Project/ITGO/commit/f7dec98b4c2742e863343f8a0adc23b49cfdc526) · [통합 검증 결과](integration-run.json)
 
-## 발표에 사용할 화면
+## 공동 발표 Figma에 넣을 화면
+
+휴대폰 안쪽은 다섯 곳 모두 280×590입니다. 아래 PNG는 같은 비율로 실제 앱에서 캡처한 840×1770 화면입니다. 각 장표 링크는 교체할 위치를 엽니다.
+
+| 장표와 위치 | 넣을 파일 | 화면에서 확인할 내용 |
+| --- | --- | --- |
+| [06-1 · 무료 코스 탐색](https://www.figma.com/design/hNd9LFgiEHS3Sl3uqXfhtl/?node-id=426-2511) | [부산 코스 선택](phones/course.png) | 해운대·광안리·이기대를 잇는 코스를 고르고 패스 보기로 이동 |
+| [06-2 · 유료 관광패스](https://www.figma.com/design/hNd9LFgiEHS3Sl3uqXfhtl/?node-id=426-2579) | [유료 패스 탭](phones/paid-preview.png) | 추가 할인·체험은 준비 중으로 표시. 시연에서는 무료 패스를 발급 |
+| [06-3 · 현장 쿠폰](https://www.figma.com/design/hNd9LFgiEHS3Sl3uqXfhtl/?node-id=426-2649) | [카페 B의 매장 제시용 QR](phones/qr.png) | 쿠폰 #2로 카페의 음료 1,000원 할인 요청 |
+| [07 · 데모 영상 자리](https://www.figma.com/design/hNd9LFgiEHS3Sl3uqXfhtl/?node-id=426-2724) | [55초 영상](ITGO-55s.mp4) | 세로 화면 전체를 왼쪽 영상 자리 중앙에 맞춤. 터치와 하단 자막 포함 |
+| [08 · 거래 기록의 두 가지 활용](https://www.figma.com/design/hNd9LFgiEHS3Sl3uqXfhtl/?node-id=502-11) | [여행자의 이용 기록](phones/report.png) | 광안리 카페 B 방문 1곳, 할인 1,000원, 남은 쿠폰 2장 |
+| [09-1 · 성장 자금 연결](https://www.figma.com/design/hNd9LFgiEHS3Sl3uqXfhtl/?node-id=426-2799) | [갈비집 A의 성장 계획 초안](phones/growth-plan.png) | 카페에서 쓴 쿠폰은 갈비집 실적에 포함되지 않아 0건. 가게가 직접 작성한 초안 표시 |
+
+원본 위에는 06-2의 알림 팝업과 06-3의 예전 QR 카드가 따로 얹혀 있습니다. 화면 교체 시 두 레이어를 숨기고, 06-3 오른쪽 갈비집 A 상태를 ‘사용 가능’으로 맞추면 시연과 이어집니다. 07의 ‘70초 녹화본’ 자리표시는 최종 55초 영상으로 교체합니다. 864×520 영상 자리 중앙에 전체 높이로 맞췄을 때의 표시 크기인 약 247×520에서도 15초 지점의 QR을 판독했습니다.
+
+다섯 PNG는 같은 앱 빌드를 별도 로컬 환경에서 실행해 캡처했습니다. 다시 만들 때는 새 로컬 DB와 체인에서 `tools` 폴더의 `node capture.mjs --rehearsal`을 실행하세요. 원본은 `.itgo/rehearsal/screens/`에 같은 파일명으로 저장됩니다.
+
+## 추가 발표 캡처
 
 | 장면 | 캡처 |
 | --- | --- |
