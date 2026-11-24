@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ContractFactory, JsonRpcProvider, keccak256 } from "ethers";
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const dest = path.join(root, ".itgo", "deployment.json");
+const dest = process.env.ITGO_DEPLOYMENT || path.join(root, ".itgo", "deployment.json");
 const rpc = process.env.ITGO_RPC_URL || "http://127.0.0.1:8558";
 if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(rpc).hostname))
   throw Error("Local signer requires a loopback RPC");

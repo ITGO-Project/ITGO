@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { randomUUID, createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 const contractTools = createRequire(new URL("../contracts/package.json", import.meta.url));
 const { Contract, JsonRpcProvider, id: evmHash } = contractTools("ethers");
 const base = process.env.ITGO_TEST_WEB || "http://127.0.0.1:3018";
 const rpcUrl = process.env.ITGO_TEST_RPC || "http://127.0.0.1:8558";
-const runtime = new URL("../.itgo/", import.meta.url);
-const key = async (name) => (await readFile(new URL(name, runtime), "utf8")).trim();
+const runtime = process.env.ITGO_TEST_RUNTIME || fileURLToPath(new URL("../.itgo/", import.meta.url));
+const key = async (name) => (await readFile(path.join(runtime, name), "utf8")).trim();
 function client() {
   let cookie = "";
   return async (path, body, status = 200) => {
@@ -45,7 +47,7 @@ const db = new pg.Client({
   host: "127.0.0.1",
   port: Number(process.env.ITGO_TEST_DB_PORT || 55448),
   user: "itgo",
-  database: "postgres",
+  database: process.env.ITGO_TEST_DB_NAME || "postgres",
   password: await key("db-password"),
 });
 async function query(sql, params = []) {
