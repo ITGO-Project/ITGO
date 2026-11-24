@@ -2,9 +2,9 @@
 
 한 명의 여행자가 부산 코스를 고르고 무료 패스를 받습니다. 광안리 카페 B 직원이 쿠폰 QR을 읽어 6,000원 주문에 1,000원을 할인합니다. 같은 쿠폰을 새 주문에 쓰면 거절되며 가맹점에는 사용 1건과 할인 1,000원이 남습니다. 여행자, 가맹점, PostgreSQL과 로컬 EVM이 같은 결과를 보여 줍니다.
 
-[55초 녹화본](evidence/ITGO-55s.mp4) · [주문 영수증과 검증 결과](evidence/README.md) · [발표용 화면](evidence/screens) · [공동 발표 페이지](https://www.figma.com/design/hNd9LFgiEHS3Sl3uqXfhtl/?node-id=426-2004)
+[55초 녹화본](evidence/ITGO-55s.mp4) · [주문 영수증과 검증 결과](evidence/README.md) · [사용성 검토](evidence/ux-review.md) · [발표용 화면](evidence/screens) · [공동 발표 페이지](https://www.figma.com/design/hNd9LFgiEHS3Sl3uqXfhtl/?node-id=426-2004)
 
-![부산 관광패스, 광안리 카페 공간, 음료 할인 쿠폰의 실제 앱 화면](evidence/product-preview.webp)
+![광안리 카페의 같은 쿠폰을 쿠폰함에서 찾아 QR로 제시하고 사용 내역을 확인한 화면](evidence/coupon-preview.webp)
 
 ## 실행
 

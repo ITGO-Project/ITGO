@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-11-24T17:57:30.620Z",
+  "checked_at": "2026-11-24T18:27:53.193Z",
   "chain": 31337,
   "after_restart": true,
   "totals": {
@@ -10,17 +10,17 @@
   },
   "verified_orders": [
     {
-      "order": "89dbe12d-55aa-41d9-ab1f-c0864cc5c387",
+      "order": "0c56c33d-1452-417d-a587-f91449e58dbd",
       "result": "USED",
       "block": 19,
-      "tx": "0x9b192bcc910d0118b2f6e3737b2b5008755d8ac26843235ddd819a4b7a7ed6f6",
+      "tx": "0x52daa77dadf9fd1f237aa57020453293ba83446b7efdfa25f7be03608355e0c4",
       "verified": true
     },
     {
-      "order": "152765d2-6ff8-4237-9220-2affd75642e2",
+      "order": "63a62ba4-8a3a-490d-9df4-d6c5e91d808b",
       "result": "ALREADY_USED",
       "block": 20,
-      "tx": "0xdf13b5a1d0ca6ebb5a11247921793dbee3efd3d96fec2bd7aa57e3fad34a95c5",
+      "tx": "0x3b63e78a1d2fd79a88709125d5b14b4890d74c03626f0a2efe30459a0a87b0e2",
       "verified": true
     }
   ],
