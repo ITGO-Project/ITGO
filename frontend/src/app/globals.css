@@ -906,11 +906,19 @@ small {
   font-size: 26px;
   margin: 10px 0;
 }
-.detail-ticket p {
+.detail-ticket .ticket-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
   font-size: 12px;
 }
-.detail-ticket.completed {
-  background: #196c53;
+.redemption-check {
+  flex: none;
+  padding: 2px;
+  border-radius: 50%;
+  color: var(--green);
+  background-color: white;
 }
 .facts {
   margin: 13px 0;

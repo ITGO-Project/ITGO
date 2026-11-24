@@ -114,6 +114,7 @@ try {
   await benefitPage.goto(tour.url());
   await btn(benefitPage, "광안리 카페 B 쿠폰 상세").click();
   await benefitPage.getByRole("dialog", {name: "쿠폰 상세"}).waitFor();
+  const ticketBlue = await benefitPage.locator(".detail-ticket").evaluate((el) => getComputedStyle(el).backgroundColor);
   await shot(benefitPage, "benefit");
   await benefitPage.close();
   await at(12.1);
@@ -137,6 +138,11 @@ try {
   await terminal.getByRole("heading", { name: "쿠폰 사용 완료", exact: true }).waitFor();
   await shot(terminal, "accepted");
   await tour.getByRole("heading", { name: "사용 내역", exact: true }).waitFor();
+  const redeemedTicket = tour.getByRole("dialog", { name: "사용 내역" }).locator(".detail-ticket");
+  assert.equal(await redeemedTicket.evaluate((el) => getComputedStyle(el).backgroundColor), ticketBlue);
+  const statusLine = redeemedTicket.locator(".ticket-state");
+  assert.equal(await statusLine.innerText(), "사용 완료");
+  assert.equal(await statusLine.locator(".redemption-check").getAttribute("aria-hidden"), "true");
   await shot(tour, "coupon-used");
   await at(28.0);
   await terminal.getByText("같은 주문이나 쿠폰 다시 확인", {exact: true}).click();

@@ -743,7 +743,7 @@ export default function Traveler() {
             </>
           ) : (
             <>
-              <div className={"detail-ticket " + (detail.state === "used" ? "completed" : "")}>
+              <div className="detail-ticket">
                 <ProductPhoto
                   className="benefit-photo"
                   src={detail.photo}
@@ -751,11 +751,19 @@ export default function Traveler() {
                   sizes="90px"
                 />
                 <span>
-                  {detail.state === "used" ? <CircleCheck /> : <TicketIcon />}
+                  <TicketIcon aria-hidden="true" />
                   {detail.name}
                 </span>
                 <h3>{detail.benefit}</h3>
-                <p>
+                <p className="ticket-state">
+                  {detail.state === "used" && (
+                    <Check
+                      className="redemption-check"
+                      size={18}
+                      strokeWidth={3}
+                      aria-hidden="true"
+                    />
+                  )}
                   {detail.state === "used"
                     ? "사용 완료"
                     : detail.state === "expired"
