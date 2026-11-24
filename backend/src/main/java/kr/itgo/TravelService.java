@@ -70,6 +70,23 @@ class TravelService {
         key);
   }
 
+  Map<String, Object> passReceipt(Access.Guest guest, int course) {
+    var passes = db.queryForList("select id,tx,block_no from pass where guest=? and course=?", guest.id(), course);
+    if (passes.isEmpty()) throw ApiProblem.missing();
+    var pass = passes.getFirst();
+    var tickets = db.queryForList("""
+        select t.token,t.shop,s.name,t.expires from ticket t join shop s on s.id=t.shop
+        where t.pass=? order by t.token
+        """, pass.get("id"));
+    var expected = tickets.stream().map(t -> new CouponLedger.Ticket(
+        (long) t.get("token"), (int) t.get("shop"), ((Timestamp) t.get("expires")).toInstant())).toList();
+    boolean verified = ledger.verifyIssuance((String) pass.get("tx"), (long) pass.get("block_no"), course,
+        guest.wallet(), CouponLedger.hash("pass:" + course + ":" + guest.id()), expected);
+    return Map.of("verified", verified, "network", "로컬 EVM", "chain_id", ledger.deployment.chainId(),
+        "contract", ledger.deployment.contract(), "event", "TravelPassIssued", "tx", pass.get("tx"),
+        "block_no", pass.get("block_no"), "tickets", tickets);
+  }
+
   @Transactional
   public Map<String, Object> issue(Access.Guest guest, int course) {
     var stores =

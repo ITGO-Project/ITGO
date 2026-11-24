@@ -48,6 +48,7 @@ async function shot(p, name) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let foreground = tour,
+  closingPage,
   recording = true,
   frames;
 try {
@@ -59,7 +60,6 @@ try {
   const before = Number.parseInt(await terminal.getByTestId("merchant-uses").innerText(), 10);
   if (!rehearsal) assert.equal(before, 0, "Record in a fresh studio checkout with no prior cafe uses.");
   await btn(terminal, "쿠폰 QR 확인").click();
-  if (!rehearsal) await backgrounds(browser, scratch, root);
   const start = performance.now(),
     at = async (seconds) => {
       if (!rehearsal) await sleep(Math.max(0, start + seconds * 1000 - performance.now()));
@@ -69,7 +69,9 @@ try {
       for (let i = 0; i < 55 * fps && recording; i++) {
         await at(i / fps);
         if (!recording) break;
-        await foreground.screenshot({
+        const visiblePage = i >= 48 * fps ? closingPage : foreground;
+        assert.ok(visiblePage, "The final coupon history must be ready before the 48-second cut");
+        await visiblePage.screenshot({
           type: "jpeg",
           quality: 91,
           path: path.join(scratch, "frame-" + String(i).padStart(4, "0") + ".jpg"),
@@ -155,6 +157,10 @@ try {
   await shot(tour, "coupon-used");
   await at(24.5);
   foreground = tour;
+  await at(25.3);
+  await tour.getByText("이 쿠폰의 사용 기록 보기", { exact: true }).click();
+  await tour.getByText("매장 주문과 블록체인 기록이 일치해요", { exact: true }).waitFor();
+  await shot(tour, "traveler-receipt");
   await at(28.0);
   foreground = terminal;
   await terminal.getByText("같은 주문이나 쿠폰 다시 확인", {exact: true}).click();
@@ -176,10 +182,18 @@ try {
   await btn(tour, "여행 기록").click();
   await tour.getByRole("heading", { name: "방문한 가게" }).waitFor();
   await shot(tour, "report");
-  await at(48);
-  await accepted.click();
-  await terminal.getByText("주문·체인 기록 일치", { exact: true }).waitFor();
-  await shot(terminal, "proof");
+  const comparison = await terminalContext.newPage();
+  await comparison.goto(base + "/merchant");
+  await comparison.getByRole("button", { name: /쿠폰 사용 완료 .*1,000원 할인/ }).first().click();
+  const history = comparison.getByRole("region", { name: "같은 쿠폰의 사용 기록" });
+  await history.getByText("첫 사용 주문", { exact: true }).waitFor();
+  await history.getByText("재사용 거절", { exact: true }).waitFor();
+  assert.equal(await history.locator(".history-order").count(), 2);
+  assert.equal(await history.locator(".history-total strong").innerText(), (before + 1) + "건");
+  const historyBox = await history.boundingBox();
+  assert.ok(historyBox.y >= 0 && historyBox.y + historyBox.height <= mobile.viewport.height, "All outcomes must fit in the closing mobile frame");
+  await shot(comparison, "proof");
+  closingPage = comparison;
   await at(55);
   if (frames) await frames;
   await benefitPage.close();
@@ -195,9 +209,22 @@ try {
   ).json();
   assert.equal(proof.verified, true);
   assert.equal(rejected.verified, true);
+  assert.deepEqual(proof.history.map(r => [r.reason, r.discount, r.verified]), [[0, 1000, true], [5, 0, true]]);
+  assert.equal(proof.shop_uses, before + 1);
+  const travelerReceipt = await (await tourContext.request.get(base + "/api/tickets/" + first.token + "/receipt")).json();
+  assert.equal(travelerReceipt.verified, true);
+  for (const field of ["token", "tx", "block_hash", "block_no", "log_index", "discount"]) {
+    assert.equal(travelerReceipt.receipt[field], proof.receipt[field], field);
+  }
+  const headerBefore = comparison.getByRole("heading", { name: "1,000원 할인을 적용했어요", exact: true });
+  await history.getByRole("button", { name: /재사용 거절/ }).click();
+  await comparison.getByRole("heading", { name: "이미 쓴 쿠폰이라 할인을 적용하지 않았어요" }).waitFor();
+  await history.getByRole("button", { name: /첫 사용 주문/ }).click();
+  await headerBefore.waitFor();
+  await comparison.close();
   const db = new pg.Client({
     host: "127.0.0.1",
-    port: 55448,
+    port: Number(process.env.ITGO_TEST_DB_PORT || 55448),
     user: "itgo",
     database: "postgres",
     password: await key("db-password"),
@@ -217,7 +244,7 @@ try {
   const rpc = async (method, params) =>
     (
       await (
-        await fetch("http://127.0.0.1:8558", {
+        await fetch(process.env.ITGO_TEST_RPC || "http://127.0.0.1:8558", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
@@ -240,6 +267,7 @@ try {
         counter_after: before + 1,
         proof,
         rejected,
+        traveler: travelerReceipt,
         postgres: stored,
         evm_receipts: receipts,
       },
@@ -274,6 +302,14 @@ try {
   await shot(tour,"venue");
   await btn(tour, "닫기").click();
   await btn(tour, "내 패스").click();
+  await tour.getByRole("button", { name: /코스 발급 내역$/ }).first().click();
+  const issuance = tour.getByRole("dialog", {name: "패스 발급 내역"});
+  await issuance.getByText("제휴 가게 쿠폰 3장을 한 번에 발급했어요.", {exact:true}).waitFor();
+  assert.equal(await issuance.locator(".issued-tickets li").count(), 3);
+  await shot(tour, "pass-issuance");
+  await issuance.getByRole("button", {name: "광안리 카페 B 쿠폰 #" + first.token + " 열기"}).click();
+  await tour.getByRole("dialog", {name: "사용 내역"}).waitFor();
+  await btn(tour, "닫기").click();
   for (const [name, frame] of [["해운대 갈비집 A", "grill-ticket"], ["이기대 소품샵 C", "workshop-ticket"]]) {
     await btn(tour, name + " 쿠폰 상세").click();
     const dialog = tour.getByRole("dialog", { name: "쿠폰 상세" });
@@ -290,7 +326,10 @@ try {
   assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await desktop.close();
   if (rehearsal) await checkCouponUx(browser, terminalContext, base);
-  else await encode(scratch, out);
+  else {
+    await backgrounds(browser, scratch, root, proof);
+    await encode(scratch, out);
+  }
   console.log(
     JSON.stringify({
       status: "PASS",

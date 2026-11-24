@@ -1,11 +1,14 @@
 package kr.itgo;
 
 import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -126,13 +129,13 @@ class TerminalService {
     return item;
   }
 
-  Map<String, Object> proof(int shop, UUID order) {
-    var item = result(shop, order);
+  private boolean matchesChain(Map<String, Object> item) {
+    int shop = (int) item.get("shop");
+    UUID order = (UUID) item.get("order_id");
     var hash = (String) item.get("tx");
     var block = (String) item.get("block_hash");
     int index = (int) item.get("log_index");
-    boolean verified =
-        ledger.verifyEvent(
+    return ledger.verifyEvent(
             hash,
             block,
             ((Number) item.get("block_no")).longValue(),
@@ -143,9 +146,12 @@ class TerminalService {
             (int) item.get("reason"),
             (int) item.get("gross"),
             (int) item.get("discount"));
+  }
+
+  private Map<String, Object> proofDetails(Map<String, Object> item) {
     return Map.of(
         "verified",
-        verified,
+        matchesChain(item),
         "network",
         "로컬 EVM",
         "chain_id",
@@ -155,9 +161,65 @@ class TerminalService {
         "event",
         "TravelRedemption",
         "order_ref",
-        reference(shop, order),
+        reference((int) item.get("shop"), (UUID) item.get("order_id")),
         "receipt",
         item);
+  }
+
+  Map<String, Object> travelerReceipt(UUID guest, long token) {
+    var rows = db.queryForList("""
+        select r.* from ticket t join pass p on p.id=t.pass
+        join redemption r on r.token=t.token and r.shop=t.shop and r.reason=0
+        where p.guest=? and t.token=?
+        """, guest, token);
+    if (rows.isEmpty()) throw ApiProblem.missing();
+    var item = rows.getFirst();
+    var proof = new LinkedHashMap<>(proofDetails(item));
+    var customerFields = new LinkedHashMap<String, Object>();
+    for (String column : List.of(
+        "token", "reason", "gross", "discount", "tx", "block_no", "block_hash", "log_index", "created")) {
+      customerFields.put(column, item.get(column));
+    }
+    proof.put("receipt", customerFields);
+    return proof;
+  }
+
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
+  public Map<String, Object> proof(int shop, UUID order) {
+    var item = result(shop, order);
+    var proof = new LinkedHashMap<>(proofDetails(item));
+    var rows = db.queryForList("""
+        select distinct on (reason) * from redemption
+        where shop=? and token=? and reason in (0,5)
+        order by reason, (order_id=?) desc, block_no desc, log_index desc
+        """, shop, item.get("token"), order);
+    var history = new ArrayList<Map<String, Object>>();
+    for (var row : rows) {
+      boolean selected = order.equals(row.get("order_id"));
+      history.add(Map.of("order_id", row.get("order_id"), "reason", row.get("reason"),
+          "discount", row.get("discount"), "block_no", row.get("block_no"),
+          "verified", selected ? proof.get("verified") : matchesChain(row)));
+    }
+    proof.put("history", history);
+    proof.put("shop_uses", db.queryForObject(
+        "select count(*) from redemption where shop=? and reason=0", Long.class, shop));
+    return proof;
+  }
+
+  Map<String, Object> usedOrders(int shop, UUID before) {
+    String select = """
+        select order_id,token,reason,gross,discount,tx,block_no,created
+        from redemption where shop=? and reason=0
+        """;
+    String sort = " order by block_no desc,log_index desc limit 21";
+    String cursor = """
+        and (block_no,log_index) < (select block_no,log_index from redemption
+                                    where shop=? and order_id=? and reason=0)
+        """;
+    var rows = before == null
+        ? db.queryForList(select + sort, shop)
+        : db.queryForList(select + cursor + sort, shop, shop, before);
+    return Map.of("orders", rows.subList(0, Math.min(20, rows.size())), "has_more", rows.size() > 20);
   }
 
   Map<String, Object> dashboard(int shop) {

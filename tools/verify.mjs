@@ -6,6 +6,7 @@ import pg from "pg";
 const contractTools = createRequire(new URL("../contracts/package.json", import.meta.url));
 const { Contract, JsonRpcProvider, id: evmHash } = contractTools("ethers");
 const base = process.env.ITGO_TEST_WEB || "http://127.0.0.1:3018";
+const rpcUrl = process.env.ITGO_TEST_RPC || "http://127.0.0.1:8558";
 const runtime = new URL("../.itgo/", import.meta.url);
 const key = async (name) => (await readFile(new URL(name, runtime), "utf8")).trim();
 function client() {
@@ -42,7 +43,7 @@ const guest = client(),
   grill = client();
 const db = new pg.Client({
   host: "127.0.0.1",
-  port: 55448,
+  port: Number(process.env.ITGO_TEST_DB_PORT || 55448),
   user: "itgo",
   database: "postgres",
   password: await key("db-password"),
@@ -51,7 +52,7 @@ async function query(sql, params = []) {
   return (await db.query(sql, params)).rows;
 }
 async function rpc(method, params) {
-  const reply = await fetch("http://127.0.0.1:8558", {
+  const reply = await fetch(rpcUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
@@ -72,6 +73,12 @@ try {
   assert.equal(first.tickets.length, 3);
   const cafeTicket = first.tickets.find((t) => t.shop === 2);
   assert.ok(cafeTicket);
+  const issuance = await guest("/passes/11/receipt");
+  assert.equal(issuance.verified, true);
+  assert.equal(issuance.tx, first.passes[0].tx);
+  assert.deepEqual(issuance.tickets.map(t => [t.token, t.shop]), first.tickets.map(t => [t.token, t.shop]));
+  await stranger("/passes/11/receipt", undefined, 404);
+  await guest("/tickets/" + cafeTicket.token + "/receipt", undefined, 404);
   await stranger("/tickets/" + cafeTicket.token + "/qr", {}, 409);
   const initial = await cafe("/merchant/login", { shop: 2, key: await key("cafe-key") });
   await grill("/merchant/login", { shop: 1, key: await key("grill-key") });
@@ -105,6 +112,24 @@ try {
   assert.equal(state.totals.discount - initial.totals.discount, 1000);
   const proof = await cafe("/merchant/proof/" + order);
   assert.equal(proof.verified, true);
+  const customer = await guest("/tickets/" + cafeTicket.token + "/receipt");
+  assert.equal(customer.verified, true);
+  for (const field of ["token","tx","block_hash","block_no","log_index","discount","gross","reason"]) {
+    assert.equal(customer.receipt[field], proof.receipt[field], field);
+  }
+  assert.equal(customer.order_ref, proof.order_ref);
+  assert.ok(!("history" in customer) && !("shop_uses" in customer) && !("order_id" in customer.receipt));
+  await stranger("/tickets/" + cafeTicket.token + "/receipt", undefined, 404);
+  const outcomes = [[order, 0, 1000, true], [duplicate.order_id, 5, 0, true]];
+  for (const p of [proof, await cafe("/merchant/proof/" + duplicate.order_id)]) {
+    assert.deepEqual(p.history.map(r => [r.order_id, r.reason, r.discount, r.verified]), outcomes);
+    assert.equal(p.shop_uses, state.totals.uses);
+  }
+  const cafeUses = await cafe("/merchant/uses");
+  assert.ok(cafeUses.orders.some(r => r.order_id === order));
+  assert.ok(cafeUses.orders.every(r => r.reason === 0));
+  assert.ok(!(await grill("/merchant/uses")).orders.some(r => r.order_id === order));
+  assert.ok(!(await cafe("/merchant/uses?before=" + order)).orders.some(r => r.order_id === order));
   const actual = await rpc("eth_getTransactionReceipt", [success.tx]);
   assert.equal(actual.blockHash, success.block_hash);
   assert.equal(actual.status, "0x1");
@@ -159,7 +184,7 @@ try {
     [third.token],
   );
   const deployment = JSON.parse(await key("deployment.json"));
-  const provider = new JsonRpcProvider("http://127.0.0.1:8558");
+  const provider = new JsonRpcProvider(rpcUrl);
   let mined;
   try {
     const signer = await provider.getSigner(deployment.operator);
@@ -211,6 +236,9 @@ try {
           "guest wallet",
           "merchant totals",
           "database+receipt log fields",
+          "same receipt for traveler and merchant",
+          "owner-scoped pass and coupon receipts",
+          "per-coupon outcomes and store-scoped growth orders",
           "durable recovery",
         ],
         order,

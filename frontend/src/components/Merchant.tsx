@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {
-  Activity,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -17,13 +16,12 @@ import {
   MapPin,
   ReceiptText,
   ScanLine,
-  ShieldCheck,
   Store,
   Ticket,
-  TriangleAlert,
   X,
 } from "lucide-react";
 import { Action, Header, Notice, Sheet } from "./Shell";
+import { MerchantCouponHistory, OrderLedger, Verification } from "./CouponRecords";
 import Scanner from "./Scanner";
 import {
   api,
@@ -37,7 +35,7 @@ import {
   type Entry,
   type Proof,
 } from "@/lib/api";
-type Screen = "home" | "counter" | "result" | "proof";
+type Screen = "home" | "counter" | "result" | "proof" | "uses";
 type Sale = { order: string; code: string; gross: number };
 const shopOptions = ["해운대 갈비집 A", "광안리 카페 B", "이기대 소품샵 C"];
 export default function Merchant() {
@@ -53,7 +51,9 @@ export default function Merchant() {
     [scanned, setScanned] = useState(false);
   const amountInput = useRef<HTMLInputElement>(null);
   const resultTitle = useRef<HTMLHeadingElement>(null);
-  const [proofFrom, setProofFrom] = useState<"home" | "result">("home");
+  const [proofFrom, setProofFrom] = useState<"home" | "result" | "uses">("home");
+  const [usedOrders, setUsedOrders] = useState<Entry[]>([]);
+  const [moreUses, setMoreUses] = useState(false);
   const [codeTouched, setCodeTouched] = useState(false);
   const [order, setOrder] = useState<Sale | null>(null),
     [result, setResult] = useState<Entry | null>(null),
@@ -161,11 +161,23 @@ export default function Merchant() {
     setResult(row);
     go("result");
   }
-  async function openProof(row: Entry) {
-    const verified = await api<Proof>("/merchant/proof/" + row.order_id);
-    setProofFrom(screen === "result" ? "result" : "home");
+  async function openProof(orderId: string) {
+    const verified = await api<Proof>("/merchant/proof/" + orderId);
+    if (screen !== "proof")
+      setProofFrom(screen === "result" || screen === "uses" ? screen : "home");
     setProof(verified);
     go("proof");
+  }
+  async function loadUses(before?: string) {
+    const result = await api<{ orders: Entry[]; has_more: boolean }>(
+      "/merchant/uses" + (before ? "?before=" + encodeURIComponent(before) : ""),
+    );
+    setUsedOrders((previous) => (before ? [...previous, ...result.orders] : result.orders));
+    setMoreUses(result.has_more);
+    if (!before) {
+      setPlanOpen(false);
+      go("uses");
+    }
   }
   const codeOk = /^ITGO1-[A-F0-9]{20}$/.test(code.trim().toUpperCase());
   const minimum = state?.shop.minimum ?? 0;
@@ -179,8 +191,18 @@ export default function Merchant() {
   const formOk = scanned && codeOk && Number(gross) > 0 && !amountHint;
   const retryingOrder =
     order && order.gross === Number(gross) && order.code === code.trim().toUpperCase();
-  const back = () =>
-    screen === "proof" && proofFrom === "result" ? go("result") : void run(dashboard);
+  const back = () => {
+    if (screen === "uses") {
+      go("home");
+      setPlanOpen(true);
+      return;
+    }
+    if (screen === "proof" && proofFrom !== "home") {
+      go(proofFrom);
+      return;
+    }
+    void run(dashboard);
+  };
   return (
     <>
       <Header merchant back={state && screen !== "home" ? back : undefined} />
@@ -310,7 +332,7 @@ export default function Merchant() {
                           <button
                             className="log-row"
                             key={e.order_id}
-                            onClick={() => void run(() => openProof(e))}
+                            onClick={() => void run(() => openProof(e.order_id))}
                           >
                             <span className={"ledger-symbol " + (e.reason ? "blocked" : "")}>
                               {e.reason ? <LockKeyhole size={17} /> : <ClipboardCheck size={18} />}
@@ -530,7 +552,7 @@ export default function Merchant() {
                     </Action>
                     <button
                       className="text-button"
-                      onClick={() => void run(() => openProof(result))}
+                      onClick={() => void run(() => openProof(result.order_id))}
                     >
                       이 주문의 거래 증빙 보기
                     </button>
@@ -556,64 +578,77 @@ export default function Merchant() {
                   )}
                 </section>
               )}
-              {screen === "proof" && proof && (
+              {screen === "uses" && (
                 <section className="panel-narrow">
                   <div className="title-block">
-                    <span className="eyebrow">
-                      <Activity size={15} />
-                      {proof.network} · 체인 {proof.chain_id}
-                    </span>
-                    <h1>거래 증빙</h1>
-                    <p>매장 주문과 컨트랙트 영수증을 대조했어요.</p>
+                    <span className="eyebrow">{state.shop.name}</span>
+                    <h1>쿠폰 사용 실적</h1>
                   </div>
-                  <article className="card proof-card">
-                    <div className={"proof-banner " + (!proof.verified ? "warn" : "")}>
-                      {proof.verified ? <ShieldCheck size={25} /> : <TriangleAlert size={25} />}
-                      <div>
-                        <b>{proof.verified ? "주문·체인 기록 일치" : "기록 확인 필요"}</b>
-                        <small>
-                          {proof.event} · 블록 #{proof.receipt.block_no}
-                        </small>
-                      </div>
-                    </div>
-                    <dl className="facts">
-                      <div>
-                        <dt>쿠폰 상태</dt>
-                        <dd>{reasons[proof.receipt.reason]}</dd>
-                      </div>
-                      <div>
-                        <dt>쿠폰 번호</dt>
-                        <dd>#{proof.receipt.token}</dd>
-                      </div>
-                      <div>
-                        <dt>적용한 할인</dt>
-                        <dd>{won(proof.receipt.discount)}</dd>
-                      </div>
-                    </dl>
-                    <div className="hash-stack">
-                      <label>
-                        매장 주문 번호<code>{proof.receipt.order_id}</code>
-                      </label>
-                      <label>
-                        거래 해시<code>{proof.receipt.tx}</code>
-                      </label>
-                      <details>
-                        <summary>검증 값 전체 보기</summary>
-                        <label>
-                          컨트랙트<code>{proof.contract}</code>
-                        </label>
-                        <label>
-                          주문 참조값<code>{proof.order_ref}</code>
-                        </label>
-                        <label>
-                          블록 해시<code>{proof.receipt.block_hash}</code>
-                        </label>
-                      </details>
-                    </div>
-                    <Action secondary onClick={() => void run(dashboard)}>
-                      매장으로 돌아가기
-                    </Action>
-                  </article>
+                  <div className="card">
+                    {usedOrders.map((entry) => (
+                      <button
+                        className="history-order"
+                        key={entry.order_id}
+                        disabled={busy}
+                        onClick={() => void run(() => openProof(entry.order_id))}
+                      >
+                        <ReceiptText size={18} />
+                        <span className="history-label">
+                          <b>쿠폰 #{entry.token}</b>
+                          <small>
+                            {day(entry.created)} {fmtTime(entry.created)}
+                          </small>
+                        </span>
+                        <strong>{won(entry.discount)} 할인</strong>
+                        <ChevronRight size={15} />
+                      </button>
+                    ))}
+                    {!usedOrders.length && (
+                      <p className="muted">아직 사용이 확정된 주문이 없어요.</p>
+                    )}
+                    {moreUses && (
+                      <Action
+                        secondary
+                        busy={busy}
+                        onClick={() =>
+                          void run(() => loadUses(usedOrders[usedOrders.length - 1].order_id))
+                        }
+                      >
+                        이전 주문 더 보기
+                      </Action>
+                    )}
+                  </div>
+                </section>
+              )}
+              {screen === "proof" && proof && (
+                <section className="panel-narrow merchant-record">
+                  <div className="title-block">
+                    <span className="eyebrow">
+                      <ReceiptText size={15} />
+                      {state.shop.name} · 쿠폰 #{proof.receipt.token}
+                    </span>
+                    <h1>
+                      {proof.receipt.reason === 0
+                        ? won(proof.receipt.discount) + " 할인을 적용했어요"
+                        : proof.receipt.reason === 5
+                          ? "이미 쓴 쿠폰이라 할인을 적용하지 않았어요"
+                          : reasons[proof.receipt.reason]}
+                    </h1>
+                    <p>
+                      {day(proof.receipt.created)} {fmtTime(proof.receipt.created)} · 주문{" "}
+                      {won(proof.receipt.gross)}
+                    </p>
+                    <Verification verified={proof.verified} />
+                  </div>
+                  <MerchantCouponHistory
+                    proof={proof}
+                    busy={busy}
+                    onSelect={(id) => void run(() => openProof(id))}
+                  />
+                  <OrderLedger key={proof.receipt.tx} proof={proof} />
+                  <Action secondary busy={busy} onClick={() => void run(dashboard)}>
+                    매장으로 돌아가기
+                  </Action>
                 </section>
               )}
               {error && !planOpen && screen !== "counter" && <Notice>{error}</Notice>}
@@ -626,7 +661,20 @@ export default function Merchant() {
                   <dl className="facts">
                     <div>
                       <dt>확인된 쿠폰 사용</dt>
-                      <dd>{state.totals.uses}건</dd>
+                      <dd>
+                        {state.totals.uses ? (
+                          <button
+                            className="growth-uses"
+                            aria-label={"확인된 쿠폰 사용 " + state.totals.uses + "건의 주문 보기"}
+                            disabled={busy}
+                            onClick={() => void run(() => loadUses())}
+                          >
+                            {state.totals.uses}건 <ChevronRight size={16} />
+                          </button>
+                        ) : (
+                          "0건"
+                        )}
+                      </dd>
                     </div>
                     <div>
                       <dt>쿠폰 사용 거래액</dt>

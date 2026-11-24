@@ -23,6 +23,7 @@ import { QRCodeSVG } from "qrcode.react";
 import CoastMap from "./CoastMap";
 import ProductPhoto from "./ProductPhoto";
 import CouponTicket, { CouponIdentity, CouponValue, UsedCheck } from "./CouponTicket";
+import { IssuanceRecord, TravelerRecord } from "./CouponRecords";
 import { Action, Header, Notice, Sheet } from "./Shell";
 import {
   api,
@@ -44,6 +45,7 @@ const blank: Wallet = { passes: [], tickets: [], reservations: [] };
 export default function Traveler() {
   const [catalog, setCatalog] = useState<Catalog>({ courses: [], stops: [] });
   const [wallet, setWallet] = useState<Wallet>(blank);
+  const [issuanceCourse, setIssuanceCourse] = useState<number | null>(null);
   const [view, setView] = useState<View>("explore"),
     [selected, setSelected] = useState(11);
   const [theme, setTheme] = useState("전체"),
@@ -69,6 +71,7 @@ export default function Traveler() {
     qrRequest.current++;
     setOpeningQr(false);
     setView(v);
+    setIssuanceCourse(null);
     setSelected(id);
     setError("");
     setDetail(null);
@@ -85,6 +88,7 @@ export default function Traveler() {
       setView(pages.includes(v) ? v : "explore");
       if (q.get("course")) setSelected(Number(q.get("course")) || 11);
       setDetail(null);
+      setIssuanceCourse(null);
       setQr(null);
       setCity(false);
       setShop(null);
@@ -407,8 +411,10 @@ export default function Traveler() {
                         onClick={() =>
                           act(async () => {
                             if (!claimed) {
-                              setWallet(await api<Wallet>("/passes/" + course.id, {}));
-                              setMessage("무료 패스를 발급했어요.");
+                              const issued = await api<Wallet>("/passes/" + course.id, {});
+                              setWallet(issued);
+                              const count = issued.tickets.filter((t) => t.course === course.id).length;
+                              setMessage(`제휴 가게 쿠폰 ${count}장이 내 패스에 담겼어요.`);
                             }
                             setPage("wallet");
                           })
@@ -461,10 +467,15 @@ export default function Traveler() {
                             <TicketIcon size={16} /> 부산 로컬패스
                           </span>
                           <h2>{p.name}</h2>
-                          <p>
-                            쿠폰 {tickets.length}장 <i /> 사용{" "}
-                            {tickets.filter((t) => t.state === "used").length}장
-                          </p>
+                          <div className="pass-record-line">
+                            <p>
+                              쿠폰 {tickets.length}장 <i /> 사용{" "}
+                              {tickets.filter((t) => t.state === "used").length}장
+                            </p>
+                            <button onClick={() => setIssuanceCourse(p.course)} aria-label={p.name + " 발급 내역"}>
+                              발급 내역 <ChevronRight size={14} />
+                            </button>
+                          </div>
                           <div className="ticket-rings" />
                         </div>
                         <div className="coupon-list">
@@ -693,6 +704,22 @@ export default function Traveler() {
           </Action>
         </Sheet>
       )}
+      {issuanceCourse !== null && (
+        <Sheet title="패스 발급 내역" onClose={() => setIssuanceCourse(null)}>
+          <IssuanceRecord
+            key={issuanceCourse}
+            course={issuanceCourse}
+            onTicket={(token) => {
+              const ticket = wallet.tickets.find((t) => t.token === token);
+              if (!ticket) return;
+              setIssuanceCourse(null);
+              ticketOpener.current = document.querySelector<HTMLButtonElement>(`#wallet-ticket-${token}`);
+              setError("");
+              setDetail(ticket);
+            }}
+          />
+        </Sheet>
+      )}
       {detail && (
         <Sheet
           title={detailTitle}
@@ -780,6 +807,9 @@ export default function Traveler() {
                   </>
                 )}
               </dl>
+              {detail.state === "used" && (
+                <TravelerRecord key={detail.token} token={detail.token} shop={detail.name} />
+              )}
               {detail.state !== "available" && (
                 <Action
                   secondary

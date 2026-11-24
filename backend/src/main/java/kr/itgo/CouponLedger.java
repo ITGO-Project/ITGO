@@ -225,8 +225,14 @@ class CouponLedger {
             + address(wallet)
             + ref.substring(2);
     var r = receiptFor(ISSUED, ref, data);
+    var tickets = issuedTickets(r, course, wallet, ref);
+    if (tickets.isEmpty()) throw unavailable();
+    return new Issuance(r.path("transactionHash").asText(), number(r.path("blockNumber").asText()), tickets);
+  }
+
+  private List<Ticket> issuedTickets(JsonNode receipt, int course, String wallet, String ref) {
     var tickets = new ArrayList<Ticket>();
-    for (var log : r.path("logs")) {
+    for (var log : receipt.path("logs")) {
       var topics = log.path("topics");
       var body = log.path("data").asText();
       if (!deployment.contract().equalsIgnoreCase(log.path("address").asText())
@@ -240,9 +246,30 @@ class CouponLedger {
               Math.toIntExact(number(topics.get(2).asText())),
               Instant.ofEpochSecond(word(body, 3))));
     }
-    if (tickets.isEmpty()) throw unavailable();
-    return new Issuance(
-        r.path("transactionHash").asText(), number(r.path("blockNumber").asText()), tickets);
+    return tickets;
+  }
+
+  private boolean canonicalReceipt(JsonNode receipt, String tx, long height) {
+    if (!"0x1".equals(receipt.path("status").asText())
+        || !tx.equalsIgnoreCase(receipt.path("transactionHash").asText())
+        || !deployment.contract().equalsIgnoreCase(receipt.path("to").asText())
+        || number(receipt.path("blockNumber").asText()) != height) return false;
+    var block = call("eth_getBlockByNumber", receipt.path("blockNumber").asText(), false);
+    return !block.isNull() && receipt.path("blockHash").asText().equalsIgnoreCase(block.path("hash").asText());
+  }
+
+  boolean verifyIssuance(String tx, long height, int course, String holder, String ref, List<Ticket> tickets) {
+    verify();
+    var receipt = call("eth_getTransactionReceipt", tx);
+    if (!canonicalReceipt(receipt, tx, height) || tickets.isEmpty()) return false;
+    for (var log : receipt.path("logs")) {
+      var topics = log.path("topics");
+      if (matches(log, ISSUED, ref) && topics.size() == 4
+          && ("0x" + address(holder)).equalsIgnoreCase(topics.path(2).asText())
+          && number(topics.path(3).asText()) == course)
+        return issuedTickets(receipt, course, holder, ref).equals(tickets);
+    }
+    return false;
   }
 
   Receipt redeem(long token, String holder, int shop, int gross, String ref) {
@@ -288,12 +315,7 @@ class CouponLedger {
     verify();
     var receipt = call("eth_getTransactionReceipt", tx);
     if (!blockHash.equalsIgnoreCase(receipt.path("blockHash").asText())
-        || !"0x1".equals(receipt.path("status").asText())
-        || !tx.equalsIgnoreCase(receipt.path("transactionHash").asText())
-        || !deployment.contract().equalsIgnoreCase(receipt.path("to").asText())
-        || number(receipt.path("blockNumber").asText()) != blockNumber) return false;
-    var block = call("eth_getBlockByNumber", receipt.path("blockNumber").asText(), false);
-    if (!blockHash.equalsIgnoreCase(block.path("hash").asText())) return false;
+        || !canonicalReceipt(receipt, tx, blockNumber)) return false;
     for (var log : receipt.path("logs"))
       if (matches(log, REDEMPTION, ref) && number(log.path("logIndex").asText()) == logIndex) {
         var topics = log.path("topics");

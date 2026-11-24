@@ -76,14 +76,26 @@ export type Dashboard = {
   logs: Entry[];
   plan: { purpose: string; amount: number }[];
 };
-export type Proof = {
+export type LedgerRecord = {
   verified: boolean;
   chain_id: number;
   network: string;
   contract: string;
   event: string;
+};
+export type PassReceipt = LedgerRecord & {
+  tx: string;
+  block_no: number;
+  tickets: { token: number; name: string }[];
+};
+export type CouponReceipt = LedgerRecord & {
   order_ref: string;
+  receipt: Omit<Entry, "order_id"> & { order_id?: string };
+};
+export type Proof = CouponReceipt & {
   receipt: Entry;
+  history: (Pick<Entry, "order_id" | "reason" | "discount" | "block_no"> & { verified: boolean })[];
+  shop_uses: number;
 };
 export class ApiError extends Error {
   constructor(

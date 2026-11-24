@@ -45,13 +45,20 @@ const scenes = [
     48,
     55,
     "거래 증빙",
-    "같은 거래를\n원장과 대조해요",
-    "주문 번호에서 로컬 체인의 영수증과 이벤트를 찾아 쿠폰, 사용처, 주문 금액과 할인액을 대조합니다.",
+    "쿠폰 사용 기록",
+    "",
   ],
 ];
-export async function backgrounds(browser, scratch, root) {
+export async function backgrounds(browser, scratch, root, proof) {
   const plate = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   const logo = (await readFile(path.join(root, "frontend/public/assets/logo.png"))).toString("base64");
+  const [accepted, rejected] = proof.history;
+  const amount = (n) => new Intl.NumberFormat("ko-KR").format(n) + "원";
+  const closingRows = [
+    ["첫 주문", amount(accepted.discount) + " 할인", "블록 #" + accepted.block_no],
+    ["다음 주문", "재사용 거절", "할인 " + amount(rejected.discount) + " · 블록 #" + rejected.block_no],
+    ["매장 누적 사용", proof.shop_uses + "건", ""],
+  ];
   for (const [i, s] of scenes.entries()) {
     const rail = scenes
       .map((v, j) => '<li class="' + (j === i ? "now" : "") + '"><i></i><span>' + v[2] + "</span></li>")
@@ -69,6 +76,22 @@ export async function backgrounds(browser, scratch, root) {
         rail +
         '</ul><div class="footer">실행 화면 녹화 · 로컬 EVM 31337<br>여행 사진 · 부산광역시 / lumoplank / travel oriented · 이용 조건은 앱 사진 출처에 수록</div></html>',
     );
+    if (i === scenes.length - 1) {
+      await plate.addStyleTag({content: ".title{top:194px;font-size:47px}.explain{top:284px;width:560px}.outcome{display:grid;grid-template-columns:155px 1fr auto;align-items:center;min-height:70px;border-top:1px solid #d6dfea}.outcome span{font-size:21px}.outcome strong{font-size:30px;color:#14223a}.outcome small{color:#4a5d77;font-size:16px}.outcome:last-child{margin-top:8px;padding:0 16px;background:#e3edff;border:0;border-radius:12px}.outcome:last-child strong{color:#164bc0}"});
+      await plate.locator(".title").evaluate((node, token) => { node.textContent = "쿠폰 #" + token + "의 사용 기록"; }, proof.receipt.token);
+      await plate.locator(".explain").evaluate((node, rows) => {
+        node.replaceChildren(...rows.map(values => {
+          const row = document.createElement("div");
+          row.className = "outcome";
+          for (const [index, tag] of ["span", "strong", "small"].entries()) {
+            const field = document.createElement(tag);
+            field.textContent = values[index];
+            row.append(field);
+          }
+          return row;
+        }));
+      }, closingRows);
+    }
     await plate.screenshot({ path: path.join(scratch, "card-" + i + ".png") });
   }
   await plate.close();
@@ -135,4 +158,11 @@ export async function encode(scratch, evidence) {
   const check = await run(installer.path, ["-hide_banner", "-i", filename, "-f", "null", "-"], options);
   if (!/Duration: 00:00:55\.00/.test(check.stderr) || !/1280x720/.test(check.stderr))
     throw Error("Encoded duration or resolution mismatch");
+  const ending = path.join(evidence, "ITGO-last-7s.mp4");
+  await run(installer.path,
+    ["-y", "-hide_banner", "-loglevel", "error", "-ss", "48", "-i", filename,
+      "-t", "7", "-an", "-c:v", "libx264", "-crf", "18", "-preset", "fast", "-movflags", "+faststart", ending],
+    options);
+  const clip = await run(installer.path, ["-hide_banner", "-i", ending, "-f", "null", "-"], options);
+  if (!/Duration: 00:00:07\.00/.test(clip.stderr)) throw Error("Closing clip duration mismatch");
 }

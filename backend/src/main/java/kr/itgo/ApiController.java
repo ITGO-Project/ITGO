@@ -62,6 +62,16 @@ class ApiController {
     return travel.qr(access.guest(req, null, false).id(), token);
   }
 
+  @GetMapping("/passes/{course}/receipt")
+  Map<String, Object> passReceipt(@PathVariable int course, HttpServletRequest req) {
+    return travel.passReceipt(access.guest(req, null, false), course);
+  }
+
+  @GetMapping("/tickets/{token}/receipt")
+  Map<String, Object> ticketReceipt(@PathVariable long token, HttpServletRequest req) {
+    return terminal.travelerReceipt(access.guest(req, null, false).id(), token);
+  }
+
   @PostMapping("/reservations")
   Map<String, Object> reserve(@RequestBody Reservation r, HttpServletRequest req) {
     return travel.reserve(access.guest(req, null, false).id(), r.shop(), r.day(), r.persons());
@@ -97,6 +107,11 @@ class ApiController {
   @GetMapping("/merchant/proof/{order}")
   Map<String, Object> proof(@PathVariable UUID order, HttpServletRequest req) {
     return terminal.proof(access.shop(req), order);
+  }
+
+  @GetMapping("/merchant/uses")
+  Map<String, Object> uses(@RequestParam(required = false) UUID before, HttpServletRequest req) {
+    return terminal.usedOrders(access.shop(req), before);
   }
 
   @PostMapping("/merchant/plan")

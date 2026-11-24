@@ -101,7 +101,7 @@ export async function checkCouponUx(browser, terminalContext, base) {
     assert.equal(await ticket.locator(".coupon-identity small").innerText(), serial);
     assert.ok(await ticket.locator("time").getAttribute("datetime"));
     await button(till, "이 주문의 거래 증빙 보기").click();
-    await till.getByText("주문·체인 기록 일치", { exact: true }).waitFor();
+    await till.getByText("매장 주문과 블록체인 기록이 일치해요", { exact: true }).waitFor();
     await button(till, "뒤로 가기").click();
     await till.getByRole("heading", { name: "쿠폰 사용 완료" }).waitFor();
 
