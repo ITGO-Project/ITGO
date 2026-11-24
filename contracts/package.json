@@ -1,0 +1,22 @@
+{
+  "name": "itgo-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ITGO 스마트컨트랙트 (무럭무럭 쿠폰 ERC-1155 + UpDish 투자·정산·분배)",
+  "type": "module",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "export:updish": "hardhat compile && node scripts/export-updish.js"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.6.1"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox-mocha-ethers": "^4.0.0",
+    "chai": "^5.3.3",
+    "ethers": "^6.17.0",
+    "hardhat": "^3.21.2",
+    "mocha": "^12.0.3"
+  }
+}

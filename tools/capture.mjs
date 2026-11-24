@@ -1,0 +1,271 @@
+import { chromium } from "playwright";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+import assert from "node:assert/strict";
+import pg from "pg";
+import { fps, backgrounds, encode } from "./film.mjs";
+const root = fileURLToPath(new URL("../", import.meta.url)),
+  runtime = path.join(root, ".itgo");
+const rehearsal = process.argv.includes("--rehearsal"),
+  base = process.env.ITGO_TEST_WEB || "http://127.0.0.1:3018";
+const out = path.join(root, rehearsal ? ".itgo/rehearsal" : "evidence"),
+  screens = path.join(out, "screens");
+const scratch = path.join(runtime, "capture-" + Date.now());
+await Promise.all([mkdir(screens, { recursive: true }), mkdir(scratch, { recursive: true })]);
+const key = async (file) => (await readFile(path.join(runtime, file), "utf8")).trim();
+const browser = await chromium.launch(
+  process.env.ITGO_BROWSER_CHANNEL ? { channel: process.env.ITGO_BROWSER_CHANNEL } : {},
+);
+const mobile = {
+  viewport: { width: 390, height: 822 },
+  deviceScaleFactor: 1,
+  isMobile: true,
+  hasTouch: true,
+  locale: "ko-KR",
+  timezoneId: "Asia/Seoul",
+  reducedMotion: "reduce",
+};
+const [tourContext, terminalContext] = await Promise.all([
+  browser.newContext(mobile),
+  browser.newContext(mobile),
+]);
+const [tour, terminal] = await Promise.all([tourContext.newPage(), terminalContext.newPage()]);
+const failures = [];
+for (const p of [tour, terminal]) p.on("pageerror", (e) => failures.push(e.message));
+const btn = (p, name) => p.getByRole("button", { name, exact: true });
+async function shot(p, name) {
+  await p.locator("img").evaluateAll(async (images) => {
+    const visible = images.filter((image) => {
+      const rect = image.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
+    });
+    await Promise.all(visible.map((image) => image.decode()));
+  });
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name);
+  await p.screenshot({ path: path.join(screens, name + ".png"), animations: "disabled" });
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let foreground = tour,
+  recording = true,
+  frames;
+try {
+  await Promise.all([tour.goto(base), terminal.goto(base + "/merchant")]);
+  await btn(tour, "이 코스로 일정 짜기").waitFor();
+  await terminal.getByLabel("매장 접근 키").fill(await key("cafe-key"));
+  await btn(terminal, "매장 열기").click();
+  await btn(terminal, "쿠폰 QR 확인").waitFor();
+  const before = Number.parseInt(await terminal.getByTestId("merchant-uses").innerText(), 10);
+  if (!rehearsal) assert.equal(before, 0, "Record in a fresh studio checkout with no prior cafe uses.");
+  await btn(terminal, "쿠폰 QR 확인").click();
+  if (!rehearsal) await backgrounds(browser, scratch, root);
+  const start = performance.now(),
+    at = async (seconds) => {
+      if (!rehearsal) await sleep(Math.max(0, start + seconds * 1000 - performance.now()));
+    };
+  if (!rehearsal)
+    frames = (async () => {
+      for (let i = 0; i < 55 * fps && recording; i++) {
+        await at(i / fps);
+        if (!recording) break;
+        await foreground.screenshot({
+          type: "jpeg",
+          quality: 91,
+          path: path.join(scratch, "frame-" + String(i).padStart(4, "0") + ".jpg"),
+          timeout: 8000,
+        });
+      }
+    })();
+  let first = null,
+    reuse = null;
+  terminal.on("response", async (r) => {
+    if (r.url().endsWith("/api/merchant/orders") && [200, 409].includes(r.status())) {
+      const d = await r.json().catch(() => null);
+      if (d?.reason === 0) first = d;
+      if (d?.reason === 5) reuse = d;
+    }
+  });
+  await shot(tour, "course");
+  await at(0.8);
+  await btn(tour, "부산").click();
+  await at(2.1);
+  await btn(tour, "부산 코스 보기").click();
+  await at(3.1);
+  await tour.getByRole("button", { name: /부산 동부 해안 코스 가게/ }).click();
+  await at(4.9);
+  await btn(tour, "이 코스로 일정 짜기").click();
+  await btn(tour, "무료 패스 발급").waitFor();
+  await shot(tour, "pass");
+  await at(6.2);
+  await btn(tour, "유료 패스").click();
+  await tour.getByText("상품과 가격을 준비하고 있어요").waitFor();
+  await at(8.0);
+  await btn(tour, "무료 패스").click();
+  await at(9.2);
+  await btn(tour, "무료 패스 발급").click();
+  await tour.getByRole("heading", { name: "내 패스", exact: true }).waitFor();
+  const cafeCoupon = tour.locator("button.coupon").filter({ hasText: "광안리 카페 B" });
+  await cafeCoupon.waitFor();
+  await shot(tour, "wallet");
+  await at(12.1);
+  await cafeCoupon.click();
+  await tour.getByRole("heading", {name:"쿠폰 상세"}).waitFor();
+  await shot(tour, "benefit");
+  await at(13.8);
+  await btn(tour, "매장에서 QR 제시").click();
+  const qr = tour.locator(".qr-panel svg");
+  await qr.waitFor();
+  const qrImage = await qr.screenshot();
+  await shot(tour, "qr");
+  await at(17.0);
+  foreground = terminal;
+  await at(18.5);
+  await terminal
+    .getByLabel("쿠폰 QR 이미지 선택")
+    .setInputFiles({ name: "presented-coupon.png", mimeType: "image/png", buffer: qrImage });
+  await terminal.getByText("쿠폰 QR을 읽었어요").waitFor();
+  await at(20.5);
+  await terminal.getByLabel("할인 전 주문 금액", { exact: true }).fill("6000");
+  await at(22.3);
+  await btn(terminal, "쿠폰 사용 요청").click();
+  await terminal.getByRole("heading", { name: "쿠폰 사용 완료", exact: true }).waitFor();
+  await shot(terminal, "accepted");
+  await tour.getByRole("heading", { name: "사용 내역", exact: true }).waitFor();
+  await shot(tour, "coupon-used");
+  await at(28.0);
+  await btn(terminal, "같은 쿠폰으로 새 주문").click();
+  await at(30.7);
+  await btn(terminal, "쿠폰 사용 요청").click();
+  await terminal.getByRole("heading", { name: "이미 사용한 쿠폰이에요" }).waitFor();
+  await shot(terminal, "rejected");
+  await at(37.1);
+  await btn(terminal, "매장 이용 기록 보기").click();
+  assert.equal(
+    Number.parseInt(await terminal.getByTestId("merchant-uses").innerText(), 10),
+    before + 1,
+  );
+  const accepted = terminal.getByRole("button", { name: /쿠폰 사용 완료 .*1,000원 할인/ }).first();
+  await accepted.waitFor();
+  await shot(terminal, "merchant");
+  await btn(tour, "닫기").click();
+  await btn(tour, "여행 기록").click();
+  await tour.getByRole("heading", { name: "방문한 가게" }).waitFor();
+  await shot(tour, "report");
+  await at(48);
+  await accepted.click();
+  await terminal.getByText("주문·체인 기록 일치", { exact: true }).waitFor();
+  await shot(terminal, "proof");
+  await at(55);
+  if (frames) await frames;
+  assert.deepEqual(failures, []);
+  assert.ok(first?.tx && reuse?.tx);
+  assert.equal(first.token, reuse.token);
+  assert.notEqual(first.order_id, reuse.order_id);
+  const proof = await (
+    await terminalContext.request.get(base + "/api/merchant/proof/" + first.order_id)
+  ).json();
+  const rejected = await (
+    await terminalContext.request.get(base + "/api/merchant/proof/" + reuse.order_id)
+  ).json();
+  assert.equal(proof.verified, true);
+  assert.equal(rejected.verified, true);
+  const db = new pg.Client({
+    host: "127.0.0.1",
+    port: 55448,
+    user: "itgo",
+    database: "postgres",
+    password: await key("db-password"),
+  });
+  await db.connect();
+  let stored;
+  try {
+    stored = (
+      await db.query(
+        "select order_id, token, reason, gross, discount, tx, block_no, block_hash, log_index from redemption where shop=2 and order_id in ($1,$2) order by block_no",
+        [first.order_id, reuse.order_id],
+      )
+    ).rows;
+  } finally {
+    await db.end();
+  }
+  const rpc = async (method, params) =>
+    (
+      await (
+        await fetch("http://127.0.0.1:8558", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        })
+      ).json()
+    ).result;
+  const receipts = await Promise.all(stored.map((row) => rpc("eth_getTransactionReceipt", [row.tx])));
+  for (const [i, row] of stored.entries()) {
+    assert.equal(receipts[i].blockHash, row.block_hash);
+    assert.equal(receipts[i].status, "0x1");
+  }
+  await writeFile(
+    path.join(out, "receipt.json"),
+    JSON.stringify(
+      {
+        network: "Local EVM 31337",
+        captured_at: new Date().toISOString(),
+        shop: "광안리 카페 B",
+        counter_before: before,
+        counter_after: before + 1,
+        proof,
+        rejected,
+        postgres: stored,
+        evm_receipts: receipts,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  const ownerContext = await browser.newContext(mobile);
+  const owner = await ownerContext.newPage();
+  await owner.goto(base + "/merchant");
+  await owner.getByRole("combobox").selectOption("1");
+  await owner.getByLabel("매장 접근 키").fill(await key("grill-key"));
+  await btn(owner, "매장 열기").click();
+  await owner.getByRole("button", { name: /가게 성장 계획/ }).click();
+  await owner
+    .getByLabel("어디에 사용할 예정인가요?")
+    .fill("두 번째 매장을 열기 위한 주방 공간과 설비를 준비합니다.");
+  await owner.getByLabel("필요 금액 (원)").fill("30000000");
+  await btn(owner, "초안 저장").click();
+  await owner.getByRole("button", { name: /가게 성장 계획 보기/ }).click();
+  await owner.getByRole("heading", { name: "가게 성장 계획" }).waitFor();
+  await shot(owner, "growth-plan");
+  await ownerContext.close();
+  const desktop = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ko-KR" });
+  await desktop.goto(base);
+  await btn(desktop, "이 코스로 일정 짜기").waitFor();
+  assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await shot(desktop, "desktop");
+  await btn(tour,"코스 탐색").click();
+  await btn(tour,"광안리 카페 B 지도 정보").click();
+  await tour.getByRole("dialog",{name:"광안리 카페 B"}).waitFor();
+  await shot(tour,"venue");
+  await desktop.setViewportSize({ width: 360, height: 740 });
+  await desktop.getByRole("button", { name: "부산", exact: true }).click();
+  await desktop.getByRole("link", { name: "여행 사진 출처" }).click();
+  await desktop.getByRole("heading", { name: "여행 사진 출처" }).waitFor();
+  assert.equal(await desktop.locator(".source-photo img").count(), 3);
+  assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await desktop.close();
+  if (!rehearsal) await encode(scratch, out);
+  console.log(
+    JSON.stringify({
+      status: "PASS",
+      mode: rehearsal ? "rehearsal" : "55s",
+      uses: before + 1,
+      receipt: first.tx,
+      rejected: reuse.tx,
+      output: out,
+    }),
+  );
+} finally {
+  recording = false;
+  if (frames) await frames.catch(() => {});
+  await browser.close();
+}
