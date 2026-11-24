@@ -1,6 +1,6 @@
 import { Check, QrCode, Ticket as TicketIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { type Ticket, won, fmtTime } from "@/lib/api";
+import { type Ticket, day, fmtTime, won } from "@/lib/api";
 import ProductPhoto from "./ProductPhoto";
 
 export function CouponIdentity({ ticket }: { ticket: Ticket }) {
@@ -60,7 +60,9 @@ export default function CouponTicket({ ticket, onPresent, busy, children }: {
             <button type="button" className="ticket-present-button" disabled={busy} onClick={onPresent}>
               <QrCode size={17} aria-hidden="true" /> 매장에서 QR 제시
             </button>
-          ) : ticket.used_at ? <small>{fmtTime(ticket.used_at)} 사용</small> : null}
+          ) : ticket.used_at ? (
+            <time dateTime={ticket.used_at}>{day(ticket.used_at)} {fmtTime(ticket.used_at)} 사용</time>
+          ) : null}
         </div>
       )}
     </div>

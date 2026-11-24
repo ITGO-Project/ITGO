@@ -20,6 +20,15 @@ export async function checkCouponUx(browser, terminalContext, base) {
     await show.waitFor();
     const target = await show.boundingBox();
     assert.ok(target.width >= 44 && target.height >= 44);
+    const cafe = button(page, "광안리 카페 B 쿠폰 상세");
+    await cafe.click();
+    const ticket = page.locator("dialog .detail-ticket");
+    const serial = await ticket.locator(".coupon-identity small").innerText();
+    await button(page, "매장에서 QR 제시").click();
+    await ticket.locator(".qr-panel svg").waitFor();
+    assert.equal(await ticket.locator(".coupon-identity small").innerText(), serial);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.activeElement?.classList.contains("coupon-info"));
 
     // Shorten only the first displayed lifetime. Renewal still requests a real code.
     const qrPath = "**/api/tickets/*/qr";
@@ -89,6 +98,8 @@ export async function checkCouponUx(browser, terminalContext, base) {
       .getByRole("dialog", { name: "사용 내역" })
       .getByText("5,000원", { exact: true })
       .waitFor();
+    assert.equal(await ticket.locator(".coupon-identity small").innerText(), serial);
+    assert.ok(await ticket.locator("time").getAttribute("datetime"));
     await button(till, "이 주문의 거래 증빙 보기").click();
     await till.getByText("주문·체인 기록 일치", { exact: true }).waitFor();
     await button(till, "뒤로 가기").click();

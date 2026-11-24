@@ -1109,7 +1109,7 @@ small {
   font-weight: 600;
   letter-spacing: -0.025em;
 }
-.ticket-stub small {
+.ticket-stub time {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }

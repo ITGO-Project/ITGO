@@ -28,7 +28,6 @@ import {
   api,
   ApiError,
   day,
-  fmtTime,
   openTraveler,
   won,
   travelTime,
@@ -763,14 +762,6 @@ export default function Traveler() {
                       <dd>{day(detail.expires)}까지</dd>
                     </div>
                   </>
-                )}
-                {detail.used_at && (
-                  <div>
-                    <dt>사용 일시</dt>
-                    <dd>
-                      {day(detail.used_at)} {fmtTime(detail.used_at)}
-                    </dd>
-                  </div>
                 )}
                 {detail.gross != null && (
                   <>
