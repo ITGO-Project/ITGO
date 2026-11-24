@@ -63,6 +63,12 @@ jobs:
           (cd tools && npm ci && npx playwright install --with-deps chromium)
       - name: Rehearse crash recovery, upgrade, restore and browser receipts
         run: node tools/staging.mjs check
+      - name: Show PostgreSQL startup diagnostics on failure
+        if: failure()
+        run: |
+          for log in .itgo/staging/check-*/postgres.log; do
+            if test -f "$log"; then grep -E 'could not (bind|create lock|listen)|invalid value for parameter|FATAL:.*(socket|directory)' "$log" | tail -12 || true; fi
+          done
       - name: Retain verification results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -72,5 +78,6 @@ jobs:
           path: |
             .itgo/staging/check-*/verification.json
             .itgo/staging/check-*/api-integration.log
+            .itgo/staging/check-*/pg_ctl.log
             backend/build/test-results/test/TEST-*.xml
           retention-days: 14

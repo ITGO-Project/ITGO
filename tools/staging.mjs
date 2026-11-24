@@ -424,7 +424,9 @@ try {
     "-l",
     at("postgres.log"),
     "-o",
-    "-h 127.0.0.1 -p " + ports.db,
+    // The cluster has its own TCP port. Distribution-wide Unix socket directories
+    // may be writable only by the system postgres account on Linux runners.
+    "-h 127.0.0.1 -p " + ports.db + " -c unix_socket_directories=",
   ]);
   pgStarted = true;
   await provision();
