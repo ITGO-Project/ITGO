@@ -134,7 +134,7 @@ export async function checkCouponUx(browser, terminalContext, base) {
       const fits = await face.evaluate((el) => {
         const bounds = (selector) => el.querySelector(selector).getBoundingClientRect();
         const label = bounds(".coupon-denomination");
-        const picture = bounds(".coupon-art");
+        const picture = bounds(".coupon-photo");
         return label.right <= picture.left && el.scrollWidth <= el.clientWidth;
       });
       assert.ok(fits, "Printed coupon should fit at " + width + "px");

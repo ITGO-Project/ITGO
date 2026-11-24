@@ -110,17 +110,16 @@ try {
   const cafeCoupon = btn(tour, "광안리 카페 B QR 보기");
   await cafeCoupon.waitFor();
   await shot(tour, "wallet");
-  const walletArt = await tour.locator(".coupon-list .coupon-art").evaluateAll((images) =>
-    images.map((image) => image.getAttribute("src")),
-  );
-  assert.equal(new Set(walletArt).size, 3);
+  const serials = await tour.locator(".coupon-list .coupon-identity small").allTextContents();
+  assert.equal(new Set(serials).size, 3);
+  const passId = await btn(tour, "광안리 카페 B 쿠폰 상세").locator(".coupon-identity small").innerText();
   const benefitPage = await tourContext.newPage();
   await benefitPage.goto(tour.url());
   await btn(benefitPage, "광안리 카페 B 쿠폰 상세").click();
   const availableTicket = benefitPage.getByRole("dialog", { name: "쿠폰 상세" }).locator(".detail-ticket");
   await availableTicket.waitFor();
   const ticketBlue = await availableTicket.evaluate((el) => getComputedStyle(el).backgroundColor);
-  const cafePrint = await availableTicket.locator(".coupon-art").getAttribute("src");
+  assert.equal(await availableTicket.locator(".coupon-identity small").innerText(), passId);
   await shot(benefitPage, "benefit");
   await at(10.5);
   foreground = benefitPage;
@@ -129,6 +128,7 @@ try {
   await cafeCoupon.click();
   const qr = tour.locator(".qr-panel svg");
   await qr.waitFor();
+  assert.equal(await tour.locator(".detail-ticket.presenting .coupon-identity small").innerText(), passId);
   const qrImage = await qr.screenshot();
   await shot(tour, "qr");
   await at(17.0);
@@ -148,7 +148,7 @@ try {
   await tour.getByRole("heading", { name: "사용 내역", exact: true }).waitFor();
   const redeemedTicket = tour.getByRole("dialog", { name: "사용 내역" }).locator(".detail-ticket");
   assert.equal(await redeemedTicket.evaluate((el) => getComputedStyle(el).backgroundColor), ticketBlue);
-  assert.equal(await redeemedTicket.locator(".coupon-art").getAttribute("src"), cafePrint);
+  assert.equal(await redeemedTicket.locator(".coupon-identity small").innerText(), passId);
   const statusLine = redeemedTicket.locator(".ticket-state");
   assert.equal(await statusLine.innerText(), "사용 완료");
   assert.equal(await statusLine.locator(".redemption-check").getAttribute("aria-hidden"), "true");
@@ -277,8 +277,8 @@ try {
   for (const [name, frame] of [["해운대 갈비집 A", "grill-ticket"], ["이기대 소품샵 C", "workshop-ticket"]]) {
     await btn(tour, name + " 쿠폰 상세").click();
     const dialog = tour.getByRole("dialog", { name: "쿠폰 상세" });
-    await dialog.locator(".coupon-art").waitFor();
-    assert.ok(walletArt.includes(await dialog.locator(".coupon-art").getAttribute("src")));
+    await dialog.locator(".ticket-face").waitFor();
+    assert.ok(serials.includes(await dialog.locator(".coupon-identity small").innerText()));
     await shot(tour, frame);
     await btn(tour, "닫기").click();
   }

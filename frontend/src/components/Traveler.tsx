@@ -13,7 +13,6 @@ import {
   Route,
   CalendarDays,
   WalletCards,
-  ScanLine,
   QrCode,
   CircleCheck,
   ChevronLeft,
@@ -23,7 +22,7 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import CoastMap from "./CoastMap";
 import ProductPhoto from "./ProductPhoto";
-import CouponTicket, { CouponArt, CouponValue, UsedCheck } from "./CouponTicket";
+import CouponTicket, { CouponIdentity, CouponValue, UsedCheck } from "./CouponTicket";
 import { Action, Header, Notice, Sheet } from "./Shell";
 import {
   api,
@@ -484,13 +483,16 @@ export default function Traveler() {
                                   setError("");
                                 }}
                               >
-                                <CouponArt ticket={t} compact />
+                                <CouponIdentity ticket={t} />
                                 <span className="coupon-main">
                                   <small>{t.name}</small>
                                   <strong>
                                     <CouponValue ticket={t} />
                                   </strong>
-                                  <span>{won(t.minimum)} 이상 주문</span>
+                                  <span className="coupon-terms">
+                                    <span>{won(t.minimum)} 이상 주문</span>
+                                    <span>{day(t.expires)}까지</span>
+                                  </span>
                                 </span>
                               </button>
                               {t.state === "available" ? (
@@ -711,13 +713,11 @@ export default function Traveler() {
             });
           }}
         >
-          {openingQr ? (
-            <p className="muted" role="status">
-              {detail.name} 쿠폰을 확인하고 있어요.
-            </p>
-          ) : qr ? (
-            <>
-              {secondsLeft > 0 ? (
+          {openingQr || qr ? (
+            <CouponTicket ticket={detail}>
+              {openingQr ? (
+                <p className="muted" role="status">매장에 보여줄 QR을 준비하고 있어요.</p>
+              ) : qr && secondsLeft > 0 ? (
                 <>
                   <div className="qr-panel">
                     <QRCodeSVG
@@ -727,7 +727,6 @@ export default function Traveler() {
                       level="M"
                       title="직원이 스캔할 쿠폰 QR 코드"
                     />
-                    <b>{detail.name}</b>
                     <span role="timer" aria-live="off">
                       남은 시간 {Math.floor(secondsLeft / 60)}분 {secondsLeft % 60}초
                     </span>
@@ -748,10 +747,10 @@ export default function Traveler() {
                   </Action>
                 </>
               )}
-            </>
+            </CouponTicket>
           ) : (
             <>
-              <CouponTicket ticket={detail} />
+              <CouponTicket ticket={detail} busy={busy} onPresent={() => getQr(detail)} />
               <dl className="facts">
                 {detail.state !== "used" && (
                   <>
@@ -790,12 +789,7 @@ export default function Traveler() {
                   </>
                 )}
               </dl>
-              {detail.state === "available" ? (
-                <Action busy={busy} onClick={() => getQr(detail)}>
-                  <ScanLine size={18} />
-                  매장에서 QR 제시
-                </Action>
-              ) : (
+              {detail.state !== "available" && (
                 <Action
                   secondary
                   onClick={() => {

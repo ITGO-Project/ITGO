@@ -1,36 +1,15 @@
-import { Check, Ticket as TicketIcon } from "lucide-react";
-import { type Ticket, won } from "@/lib/api";
+import { Check, QrCode, Ticket as TicketIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { type Ticket, won, fmtTime } from "@/lib/api";
 import ProductPhoto from "./ProductPhoto";
 
-const prints: Record<number, { file: string; subject: string }> = {
-  1: { file: "haeundae", subject: "해운대 해변을 배경으로 석쇠에 구운 갈비" },
-  2: { file: "gwangalli", subject: "광안대교 앞 바닷가에 놓인 아이스라테" },
-  3: { file: "igidae", subject: "이기대 바위 해안과 파도 문양의 도자기" },
-};
-
-export function CouponArt({ ticket, compact = false }: { ticket: Ticket; compact?: boolean }) {
-  const print = prints[ticket.shop];
-  if (!print)
-    return (
-      <ProductPhoto
-        className="coupon-art"
-        src={ticket.photo}
-        alt={compact ? "" : ticket.photo_alt}
-        sizes={compact ? "76px" : "156px"}
-      />
-    );
-  const base = "/coupon-art/" + print.file;
+export function CouponIdentity({ ticket }: { ticket: Ticket }) {
   return (
-    <img
-      className="coupon-art"
-      src={base + ".webp"}
-      srcSet={base + "-160.webp 160w, " + base + ".webp 480w"}
-      sizes={compact ? "76px" : "156px"}
-      alt={compact ? "" : print.subject}
-      width={480}
-      height={600}
-      decoding="async"
-    />
+    <span className="coupon-identity">
+      <img src="/assets/logo.png" alt="잇고" width={43} height={12} />
+      <span>부산 로컬패스</span>
+      <small>쿠폰 #{ticket.token}</small>
+    </span>
   );
 }
 
@@ -53,26 +32,37 @@ export function CouponValue({ ticket }: { ticket: Ticket }) {
   );
 }
 
-export default function CouponTicket({ ticket }: { ticket: Ticket }) {
+export default function CouponTicket({ ticket, onPresent, busy, children }: {
+  ticket: Ticket;
+  onPresent?: () => void;
+  busy?: boolean;
+  children?: ReactNode;
+}) {
   return (
-    <div className="detail-ticket">
+    <div className={"detail-ticket" + (children ? " presenting" : "")}>
+      <CouponIdentity ticket={ticket} />
       <div className="ticket-face">
         <div className="ticket-copy">
-          <div className="ticket-issuer">
-            <img src="/assets/logo.png" alt="잇고" width={48} height={14} />
-            <span className="ticket-shop">{ticket.name}</span>
-          </div>
+          <span className="ticket-shop">{ticket.name}</span>
           <h3><CouponValue ticket={ticket} /></h3>
         </div>
-        <CouponArt ticket={ticket} />
+        <ProductPhoto className="coupon-photo" src={ticket.photo} alt="" sizes="140px" />
       </div>
-      <div className="ticket-stub">
-        <p className="ticket-state">
-          {ticket.state === "used" ? <UsedCheck /> : <TicketIcon size={17} aria-hidden="true" />}
-          {ticket.state === "used" ? "사용 완료" : ticket.state === "expired" ? "기간 만료" : "사용 가능"}
-        </p>
-        <small>쿠폰 #{ticket.token}</small>
-      </div>
+      {children ? (
+        <div className="ticket-presentation">{children}</div>
+      ) : (
+        <div className={"ticket-stub" + (ticket.state === "used" ? " redeemed" : "")}>
+          <p className="ticket-state">
+            {ticket.state === "used" ? <UsedCheck /> : <TicketIcon size={17} aria-hidden="true" />}
+            {ticket.state === "used" ? "사용 완료" : ticket.state === "expired" ? "기간 만료" : "사용 가능"}
+          </p>
+          {onPresent && ticket.state === "available" ? (
+            <button type="button" className="ticket-present-button" disabled={busy} onClick={onPresent}>
+              <QrCode size={17} aria-hidden="true" /> 매장에서 QR 제시
+            </button>
+          ) : ticket.used_at ? <small>{fmtTime(ticket.used_at)} 사용</small> : null}
+        </div>
+      )}
     </div>
   );
 }

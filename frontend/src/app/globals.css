@@ -761,13 +761,13 @@ small {
   padding: 14px 0;
 }
 .coupon {
-  --stub-width: 66px;
+  --stub-width: clamp(66px, 19vw, 84px);
   position: relative;
   align-items: stretch;
   padding: 0;
   overflow: hidden;
   border: 1px solid #c5d3e5;
-  background: #fffdf7;
+  background: linear-gradient(110deg, #fffef9, #fcfaf4);
   border-radius: 12px;
   gap: 0;
   box-shadow: 0 2px 4px #21365b09;
@@ -795,19 +795,37 @@ small {
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: clamp(73px, 25vw, 108px) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(9px, 2.8vw, 14px);
   text-align: left;
+  padding: 0 clamp(12px, 3.8vw, 20px);
 }
-.coupon-info .coupon-art {
+.coupon-identity {
+  display: flex;
   width: 100%;
-  min-height: 100%;
-  height: 108px;
-  object-fit: cover;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 600;
+}
+.coupon-identity img {
+  display: block;
+  width: 41px;
+  height: auto;
+}
+.coupon-identity small {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.coupon-info .coupon-identity {
+  min-height: 32px;
+  border-bottom: 1px solid #deded5;
+  color: #596679;
 }
 .coupon-main {
-  padding: 10px 3px 10px 0;
+  padding: 10px 0 12px;
   gap: 5px;
 }
 .coupon-main strong {
@@ -845,6 +863,17 @@ small {
   color: var(--muted);
   font-size: 12px;
 }
+.coupon-terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 3px;
+}
+.coupon-terms > span + span {
+  padding-left: 9px;
+  border-left: 1px solid #bac4cf;
+}
 .coupon .status {
   align-self: stretch;
   justify-content: center;
@@ -852,7 +881,7 @@ small {
   flex-direction: column;
   gap: 5px;
   border-left: 1px dashed #bed2f7;
-  background: #1b52bf;
+  background: linear-gradient(100deg, #164aaa, #205ed4 65%, #1d56c3);
   font-size: 12px;
   font-weight: 750;
   color: #fff;
@@ -872,7 +901,9 @@ small {
 .coupon-info:hover .coupon-denomination { color: var(--deep); }
 @media (max-width: 350px) {
   .coupon { --stub-width: 56px; }
-  .coupon-info { grid-template-columns: 69px minmax(0, 1fr); }
+  .coupon-identity { gap: 5px; }
+  .coupon-terms { column-gap: 5px; }
+  .coupon-terms > span + span { padding-left: 5px; }
 }
 .report-feature {
   display: grid;
@@ -950,39 +981,35 @@ small {
   border-radius: 13px;
 }
 .detail-ticket {
-  --stub-height: 42px;
   overflow: hidden;
   border-radius: 12px;
   background-color: var(--blue);
   color: white;
-  -webkit-mask: radial-gradient(circle at 0 calc(100% - var(--stub-height)), transparent 6px, black 6.8px) left / 51% 100% no-repeat,
-    radial-gradient(circle at 100% calc(100% - var(--stub-height)), transparent 6px, black 6.8px) right / 51% 100% no-repeat;
-  mask: radial-gradient(circle at 0 calc(100% - var(--stub-height)), transparent 6px, black 6.8px) left / 51% 100% no-repeat,
-    radial-gradient(circle at 100% calc(100% - var(--stub-height)), transparent 6px, black 6.8px) right / 51% 100% no-repeat;
+  box-shadow: 0 3px 7px #143e7219;
+}
+.detail-ticket > .coupon-identity {
+  min-height: 38px;
+  padding: 0 clamp(15px, 4.2vw, 22px);
+  border-bottom: 1px solid #ffffff55;
+}
+.detail-ticket .coupon-identity img {
+  filter: brightness(0) invert(1);
 }
 .ticket-face {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 39%;
-  min-height: 164px;
+  grid-template-columns: minmax(0, 1fr) 34%;
+  min-height: 116px;
+  position: relative;
 }
 .ticket-copy {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 15px;
-  padding: 17px clamp(12px, 3.8vw, 21px) 19px;
-}
-.ticket-issuer {
-  display: grid;
   gap: 10px;
-}
-.ticket-issuer img {
-  width: 46px;
-  height: auto;
-  filter: brightness(0) invert(1);
+  padding: 13px clamp(13px, 4.2vw, 22px) 16px;
 }
 .ticket-shop {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 650;
   line-height: 1.35;
 }
@@ -1002,16 +1029,17 @@ small {
   letter-spacing: -0.055em;
 }
 .detail-ticket .coupon-unit { font-size: 0.40em; }
-.ticket-face .coupon-art {
-  width: 100%;
+.ticket-face .coupon-photo {
   height: 100%;
   min-height: 0;
-  aspect-ratio: 4 / 5;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 34%;
   object-fit: cover;
-  border-left: 2px solid #fff;
+  mask-image: linear-gradient(to right, transparent, black 36%);
 }
 .ticket-stub {
-  height: var(--stub-height);
+  min-height: 54px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1020,10 +1048,72 @@ small {
   border-top: 1px dashed #c0d5ff;
   background: #1855cc;
 }
+.ticket-stub,
+.ticket-presentation { position: relative; }
+.ticket-stub::before,
+.ticket-stub::after,
+.ticket-presentation::before,
+.ticket-presentation::after {
+  content: "";
+  position: absolute;
+  top: -7px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: white;
+  pointer-events: none;
+}
+.ticket-stub::before,
+.ticket-presentation::before { left: -7px; }
+.ticket-stub::after,
+.ticket-presentation::after { right: -7px; }
+.ticket-present-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  margin: 5px 0;
+  border-radius: 9px;
+  background: white;
+  color: var(--deep);
+  font-size: 13px;
+  font-weight: 750;
+}
+.ticket-present-button:focus-visible { outline-color: white; }
+.ticket-presentation {
+  margin: 0 2px 2px;
+  padding: 8px 14px 14px;
+  border-top: 1px dashed #8ea8d0;
+  border-radius: 0 0 10px 10px;
+  color: var(--ink);
+  background: white;
+}
+.ticket-presentation .hint { margin-top: 9px; }
+.ticket-presentation > .muted { margin: 9px 0; }
+.ticket-presentation > .action { margin-top: 7px; }
+.presenting .ticket-face {
+  min-height: 66px;
+}
+.presenting .ticket-copy {
+  gap: 4px;
+  padding-top: 9px;
+  padding-bottom: 10px;
+}
+.presenting .ticket-copy h3 { display: block; font-size: 15px; }
+.presenting .coupon-denomination,
+.presenting .coupon-kind,
+.presenting .coupon-unit {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
 .ticket-stub small {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+.ticket-stub.redeemed .ticket-state { order: 1; }
 .detail-ticket .ticket-state {
   display: flex;
   align-items: center;
