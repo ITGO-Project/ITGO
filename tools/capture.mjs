@@ -110,14 +110,22 @@ try {
   const cafeCoupon = btn(tour, "광안리 카페 B QR 보기");
   await cafeCoupon.waitFor();
   await shot(tour, "wallet");
+  const walletArt = await tour.locator(".coupon-list .coupon-art").evaluateAll((images) =>
+    images.map((image) => image.getAttribute("src")),
+  );
+  assert.equal(new Set(walletArt).size, 3);
   const benefitPage = await tourContext.newPage();
   await benefitPage.goto(tour.url());
   await btn(benefitPage, "광안리 카페 B 쿠폰 상세").click();
-  await benefitPage.getByRole("dialog", {name: "쿠폰 상세"}).waitFor();
-  const ticketBlue = await benefitPage.locator(".detail-ticket").evaluate((el) => getComputedStyle(el).backgroundColor);
+  const availableTicket = benefitPage.getByRole("dialog", { name: "쿠폰 상세" }).locator(".detail-ticket");
+  await availableTicket.waitFor();
+  const ticketBlue = await availableTicket.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const cafePrint = await availableTicket.locator(".coupon-art").getAttribute("src");
   await shot(benefitPage, "benefit");
-  await benefitPage.close();
+  await at(10.5);
+  foreground = benefitPage;
   await at(12.1);
+  foreground = tour;
   await cafeCoupon.click();
   const qr = tour.locator(".qr-panel svg");
   await qr.waitFor();
@@ -140,11 +148,15 @@ try {
   await tour.getByRole("heading", { name: "사용 내역", exact: true }).waitFor();
   const redeemedTicket = tour.getByRole("dialog", { name: "사용 내역" }).locator(".detail-ticket");
   assert.equal(await redeemedTicket.evaluate((el) => getComputedStyle(el).backgroundColor), ticketBlue);
+  assert.equal(await redeemedTicket.locator(".coupon-art").getAttribute("src"), cafePrint);
   const statusLine = redeemedTicket.locator(".ticket-state");
   assert.equal(await statusLine.innerText(), "사용 완료");
   assert.equal(await statusLine.locator(".redemption-check").getAttribute("aria-hidden"), "true");
   await shot(tour, "coupon-used");
+  await at(24.5);
+  foreground = tour;
   await at(28.0);
+  foreground = terminal;
   await terminal.getByText("같은 주문이나 쿠폰 다시 확인", {exact: true}).click();
   await btn(terminal, "같은 쿠폰으로 새 주문").click();
   await at(30.7);
@@ -170,6 +182,7 @@ try {
   await shot(terminal, "proof");
   await at(55);
   if (frames) await frames;
+  await benefitPage.close();
   assert.deepEqual(failures, []);
   assert.ok(first?.tx && reuse?.tx);
   assert.equal(first.token, reuse.token);
@@ -259,6 +272,16 @@ try {
   await btn(tour,"광안리 카페 B 지도 정보").click();
   await tour.getByRole("dialog",{name:"광안리 카페 B"}).waitFor();
   await shot(tour,"venue");
+  await btn(tour, "닫기").click();
+  await btn(tour, "내 패스").click();
+  for (const [name, frame] of [["해운대 갈비집 A", "grill-ticket"], ["이기대 소품샵 C", "workshop-ticket"]]) {
+    await btn(tour, name + " 쿠폰 상세").click();
+    const dialog = tour.getByRole("dialog", { name: "쿠폰 상세" });
+    await dialog.locator(".coupon-art").waitFor();
+    assert.ok(walletArt.includes(await dialog.locator(".coupon-art").getAttribute("src")));
+    await shot(tour, frame);
+    await btn(tour, "닫기").click();
+  }
   await desktop.setViewportSize({ width: 360, height: 740 });
   await desktop.getByRole("button", { name: "부산", exact: true }).click();
   await desktop.getByRole("link", { name: "여행 사진 출처" }).click();

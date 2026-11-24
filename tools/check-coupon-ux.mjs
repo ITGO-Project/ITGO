@@ -128,6 +128,17 @@ export async function checkCouponUx(browser, terminalContext, base) {
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 780 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await button(page, "광안리 카페 B 사용 내역").click();
+      const face = page.getByRole("dialog", { name: "사용 내역" }).locator(".ticket-face");
+      await face.waitFor();
+      const fits = await face.evaluate((el) => {
+        const bounds = (selector) => el.querySelector(selector).getBoundingClientRect();
+        const label = bounds(".coupon-denomination");
+        const picture = bounds(".coupon-art");
+        return label.right <= picture.left && el.scrollWidth <= el.clientWidth;
+      });
+      assert.ok(fits, "Printed coupon should fit at " + width + "px");
+      await page.keyboard.press("Escape");
     }
     console.log(
       "PASS: instant QR, expiry and renewal, minimum spend, manual entry, lost receipt recovery, keyboard return, 320/390/1280px.",

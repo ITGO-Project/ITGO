@@ -14,6 +14,7 @@ import {
   CalendarDays,
   WalletCards,
   ScanLine,
+  QrCode,
   CircleCheck,
   ChevronLeft,
   Tag,
@@ -22,6 +23,7 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import CoastMap from "./CoastMap";
 import ProductPhoto from "./ProductPhoto";
+import CouponTicket, { CouponArt, CouponValue, UsedCheck } from "./CouponTicket";
 import { Action, Header, Notice, Sheet } from "./Shell";
 import {
   api,
@@ -482,11 +484,11 @@ export default function Traveler() {
                                   setError("");
                                 }}
                               >
-                                <ProductPhoto src={t.photo} alt={t.photo_alt} sizes="64px" />
+                                <CouponArt ticket={t} compact />
                                 <span className="coupon-main">
                                   <small>{t.name}</small>
                                   <strong>
-                                    {t.benefit} <ChevronRight size={13} aria-hidden="true" />
+                                    <CouponValue ticket={t} />
                                   </strong>
                                   <span>{won(t.minimum)} 이상 주문</span>
                                 </span>
@@ -502,10 +504,11 @@ export default function Traveler() {
                                     getQr(t);
                                   }}
                                 >
-                                  <ScanLine size={16} /> QR 보기
+                                  <QrCode size={20} aria-hidden="true" /> QR 보기
                                 </button>
                               ) : (
                                 <span className={"status " + t.state}>
+                                  {t.state === "used" && <UsedCheck />}
                                   {t.state === "used" ? "사용 완료" : "기간 만료"}
                                 </span>
                               )}
@@ -640,8 +643,13 @@ export default function Traveler() {
           <p className="eyebrow">
             {shop.area} · {shop.category}
           </p>
-          <h3>{shop.benefit}</h3>
-          <p>{won(shop.minimum)} 이상 주문 시 사용할 수 있어요.</p>
+          <div className="shop-offer">
+            <ProductPhoto src={shop.photo} alt={shop.photo_alt} sizes="60px" />
+            <div>
+              <h3>{shop.benefit}</h3>
+              <p>{won(shop.minimum)} 이상 주문 시 사용할 수 있어요.</p>
+            </div>
+          </div>
           <Action onClick={() => setShop(null)}>확인했어요</Action>
         </Sheet>
       )}
@@ -743,34 +751,7 @@ export default function Traveler() {
             </>
           ) : (
             <>
-              <div className="detail-ticket">
-                <ProductPhoto
-                  className="benefit-photo"
-                  src={detail.photo}
-                  alt={detail.photo_alt}
-                  sizes="90px"
-                />
-                <span>
-                  <TicketIcon aria-hidden="true" />
-                  {detail.name}
-                </span>
-                <h3>{detail.benefit}</h3>
-                <p className="ticket-state">
-                  {detail.state === "used" && (
-                    <Check
-                      className="redemption-check"
-                      size={18}
-                      strokeWidth={3}
-                      aria-hidden="true"
-                    />
-                  )}
-                  {detail.state === "used"
-                    ? "사용 완료"
-                    : detail.state === "expired"
-                      ? "사용 기한이 지났어요"
-                      : "매장 전용 쿠폰"}
-                </p>
-              </div>
+              <CouponTicket ticket={detail} />
               <dl className="facts">
                 {detail.state !== "used" && (
                   <>
