@@ -10,6 +10,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class TerminalService {
@@ -27,9 +29,16 @@ class TerminalService {
   final JdbcTemplate db;
   final CouponLedger ledger;
 
-  TerminalService(JdbcTemplate db, CouponLedger ledger) {
+  private final TransactionTemplate writes;
+  private final TransactionTemplate snapshots;
+
+  TerminalService(JdbcTemplate db, CouponLedger ledger, PlatformTransactionManager transactions) {
     this.db = db;
     this.ledger = ledger;
+    writes = new TransactionTemplate(transactions);
+    snapshots = new TransactionTemplate(transactions);
+    snapshots.setReadOnly(true);
+    snapshots.setIsolationLevel(Isolation.REPEATABLE_READ.value());
   }
 
   record Order(UUID order, String code, int gross) {}
@@ -76,42 +85,36 @@ class TerminalService {
         order.gross());
   }
 
-  @Transactional
   public Map<String, Object> finish(int shop, UUID order) {
-    TravelService.lock(db, shop + ":" + order);
-    var rows =
-        db.queryForList(
-            """
-            select i.token,i.gross,i.finished,g.wallet from pos_intent i join ticket t on t.token=i.token
-            join pass p on p.id=t.pass join guest g on g.id=p.guest where i.shop=? and i.order_id=?\
-            """,
-            shop,
-            order);
+    var rows = db.queryForList("""
+        select i.token,i.gross,i.finished,i.failure_code,i.check_legacy_receipt,g.wallet from pos_intent i join ticket t on t.token=i.token
+        join pass p on p.id=t.pass join guest g on g.id=p.guest where i.shop=? and i.order_id=?
+        """, shop, order);
     if (rows.isEmpty()) throw ApiProblem.missing();
     var row = rows.getFirst();
-    if (!Boolean.TRUE.equals(row.get("finished"))) {
-      long token = ((Number) row.get("token")).longValue();
-      int gross = (Integer) row.get("gross");
-      var r = ledger.redeem(token, (String) row.get("wallet"), shop, gross, reference(shop, order));
-      db.update(
-          """
-          insert into redemption(id,shop,order_id,token,gross,discount,reason,tx,block_no,block_hash,log_index,created)
-          values(?,?,?,?,?,?,?,?,?,?,?,?)\
-          """,
-          UUID.randomUUID(),
-          shop,
-          order,
-          token,
-          gross,
-          r.discount(),
-          r.reason(),
-          r.tx(),
-          r.block(),
-          r.blockHash(),
-          r.logIndex(),
-          Timestamp.from(r.time()));
-      db.update("update pos_intent set finished=true where shop=? and order_id=?", shop, order);
+    if (Boolean.TRUE.equals(row.get("finished"))) return result(shop, order);
+    if (row.get("failure_code") != null) throw CouponLedger.reverted();
+    long token = ((Number) row.get("token")).longValue();
+    int gross = (Integer) row.get("gross");
+    CouponLedger.Receipt receipt;
+    try {
+      receipt = ledger.redeem(token, (String) row.get("wallet"), shop, gross, reference(shop, order),
+          Boolean.TRUE.equals(row.get("check_legacy_receipt")));
+    } catch (ApiProblem e) {
+      if ("LEDGER_REVERTED".equals(e.code))
+        db.update("update pos_intent set failure_code=? where shop=? and order_id=? and not finished", e.code, shop, order);
+      throw e;
     }
+    writes.executeWithoutResult(status -> {
+      if (Boolean.TRUE.equals(db.queryForObject(
+          "select finished from pos_intent where shop=? and order_id=? for update", Boolean.class, shop, order))) return;
+      db.update("""
+          insert into redemption(id,shop,order_id,token,gross,discount,reason,tx,block_no,block_hash,log_index,created)
+          values(?,?,?,?,?,?,?,?,?,?,?,?)
+          """, UUID.randomUUID(), shop, order, token, gross, receipt.discount(), receipt.reason(),
+          receipt.tx(), receipt.block(), receipt.blockHash(), receipt.logIndex(), Timestamp.from(receipt.time()));
+      db.update("update pos_intent set finished=true where shop=? and order_id=?", shop, order);
+    });
     return result(shop, order);
   }
 
@@ -153,7 +156,7 @@ class TerminalService {
         "verified",
         matchesChain(item),
         "network",
-        "로컬 EVM",
+        ledger.networkName(),
         "chain_id",
         ledger.deployment.chainId(),
         "contract",
@@ -184,25 +187,29 @@ class TerminalService {
     return proof;
   }
 
-  @Transactional(isolation = Isolation.REPEATABLE_READ)
+  record ProofSnapshot(Map<String, Object> item, List<Map<String, Object>> rows, long uses) {}
+
   public Map<String, Object> proof(int shop, UUID order) {
-    var item = result(shop, order);
-    var proof = new LinkedHashMap<>(proofDetails(item));
-    var rows = db.queryForList("""
-        select distinct on (reason) * from redemption
-        where shop=? and token=? and reason in (0,5)
-        order by reason, (order_id=?) desc, block_no desc, log_index desc
-        """, shop, item.get("token"), order);
+    var snapshot = snapshots.execute(status -> {
+      var item = result(shop, order);
+      var rows = db.queryForList("""
+          select distinct on (reason) * from redemption
+          where shop=? and token=? and reason in (0,5)
+          order by reason, (order_id=?) desc, block_no desc, log_index desc
+          """, shop, item.get("token"), order);
+      long uses = db.queryForObject("select count(*) from redemption where shop=? and reason=0", Long.class, shop);
+      return new ProofSnapshot(item, rows, uses);
+    });
+    var proof = new LinkedHashMap<>(proofDetails(snapshot.item()));
     var history = new ArrayList<Map<String, Object>>();
-    for (var row : rows) {
+    for (var row : snapshot.rows()) {
       boolean selected = order.equals(row.get("order_id"));
       history.add(Map.of("order_id", row.get("order_id"), "reason", row.get("reason"),
           "discount", row.get("discount"), "block_no", row.get("block_no"),
           "verified", selected ? proof.get("verified") : matchesChain(row)));
     }
     proof.put("history", history);
-    proof.put("shop_uses", db.queryForObject(
-        "select count(*) from redemption where shop=? and reason=0", Long.class, shop));
+    proof.put("shop_uses", snapshot.uses());
     return proof;
   }
 

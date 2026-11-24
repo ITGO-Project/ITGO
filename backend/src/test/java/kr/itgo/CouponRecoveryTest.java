@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -56,13 +55,13 @@ class CouponRecoveryTest {
     terminal.accept(2, input);
     var conflict = assertThrows(ApiProblem.class, () -> terminal.accept(2, new TerminalService.Order(order, code, 7000)));
     assertEquals("ORDER_CONFLICT", conflict.code);
-    when(ledger.redeem(eq(token), eq(wallet), eq(2), eq(6000), anyString())).thenAnswer(invocation -> {
+    when(ledger.redeem(eq(token), eq(wallet), eq(2), eq(6000), anyString(), eq(false))).thenAnswer(invocation -> {
       assertFalse(TransactionSynchronizationManager.isActualTransactionActive(), "RPC holds a DB transaction");
       return new CouponLedger.Receipt(tx, 2, block, 1, 0, 1000, Instant.now());
     });
     assertEquals(tx, terminal.finish(2, order).get("tx"));
     assertEquals(tx, terminal.finish(2, order).get("tx"));
-    verify(ledger, times(1)).redeem(eq(token), eq(wallet), eq(2), eq(6000), anyString());
+    verify(ledger, times(1)).redeem(eq(token), eq(wallet), eq(2), eq(6000), anyString(), eq(false));
     assertEquals(1, count("select count(*) from redemption where order_id=? and discount=1000", order));
     assertThrows(ApiProblem.class, () -> terminal.result(1, order));
   }

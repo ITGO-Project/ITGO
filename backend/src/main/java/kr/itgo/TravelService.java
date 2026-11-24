@@ -8,6 +8,8 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class TravelService {
@@ -15,10 +17,14 @@ class TravelService {
   private final CouponLedger ledger;
   private final Access access;
 
-  TravelService(JdbcTemplate db, CouponLedger ledger, Access access) {
+  private final TransactionTemplate writes;
+
+  TravelService(JdbcTemplate db, CouponLedger ledger, Access access,
+      PlatformTransactionManager transactions) {
     this.db = db;
     this.ledger = ledger;
     this.access = access;
+    this.writes = new TransactionTemplate(transactions);
   }
 
   Map<String, Object> catalog() {
@@ -82,41 +88,49 @@ class TravelService {
         (long) t.get("token"), (int) t.get("shop"), ((Timestamp) t.get("expires")).toInstant())).toList();
     boolean verified = ledger.verifyIssuance((String) pass.get("tx"), (long) pass.get("block_no"), course,
         guest.wallet(), CouponLedger.hash("pass:" + course + ":" + guest.id()), expected);
-    return Map.of("verified", verified, "network", "로컬 EVM", "chain_id", ledger.deployment.chainId(),
+    return Map.of("verified", verified, "network", ledger.networkName(), "chain_id", ledger.deployment.chainId(),
         "contract", ledger.deployment.contract(), "event", "TravelPassIssued", "tx", pass.get("tx"),
         "block_no", pass.get("block_no"), "tickets", tickets);
   }
 
-  @Transactional
   public Map<String, Object> issue(Access.Guest guest, int course) {
-    var stores =
-        db.queryForList("select shop from stop where course=? order by seq", Integer.class, course);
-    if (stores.isEmpty()) throw ApiProblem.missing();
-    String key = "pass:" + course + ":" + guest.id();
-    lock(db, key);
-    if (db.queryForList(
-            "select 1 from pass where guest=? and course=?", Integer.class, guest.id(), course)
-        .isEmpty()) {
-      var issuance = ledger.issue(course, guest.wallet(), CouponLedger.hash(key));
+    if (db.queryForList("select 1 from pass where guest=? and course=?", Integer.class, guest.id(), course).isEmpty()) {
+      if (db.queryForList("select 1 from course where id=?", Integer.class, course).isEmpty()) throw ApiProblem.missing();
+      db.update("insert into pass_intent(guest,course) values(?,?) on conflict do nothing", guest.id(), course);
+      finishPass(guest.id(), course);
+    }
+    return wallet(guest.id());
+  }
+
+  void finishPass(UUID guest, int course) {
+    var intent = db.queryForMap("""
+        select i.finished,i.failure_code,g.wallet from pass_intent i join guest g on g.id=i.guest
+        where i.guest=? and i.course=?
+        """, guest, course);
+    if (Boolean.TRUE.equals(intent.get("finished"))) return;
+    if (intent.get("failure_code") != null) throw CouponLedger.reverted();
+    CouponLedger.Issuance issuance;
+    try {
+      issuance = ledger.issue(course, (String) intent.get("wallet"), CouponLedger.hash("pass:" + course + ":" + guest));
+    } catch (ApiProblem e) {
+      if ("LEDGER_REVERTED".equals(e.code))
+        db.update("update pass_intent set failure_code=? where guest=? and course=? and not finished", e.code, guest, course);
+      throw e;
+    }
+    writes.executeWithoutResult(status -> {
+      if (Boolean.TRUE.equals(db.queryForObject(
+          "select finished from pass_intent where guest=? and course=? for update", Boolean.class, guest, course))) return;
+      var stores = db.queryForList("select shop from stop where course=? order by seq", Integer.class, course);
       if (!stores.equals(issuance.tickets().stream().map(CouponLedger.Ticket::shop).toList()))
         throw new ApiProblem(503, "COURSE_MISMATCH", "발급 조건과 가맹점 목록을 대조하고 있어요.");
       var id = UUID.randomUUID();
-      db.update(
-          "insert into pass(id,guest,course,tx,block_no) values(?,?,?,?,?)",
-          id,
-          guest.id(),
-          course,
-          issuance.tx(),
-          issuance.block());
-      for (var t : issuance.tickets())
-        db.update(
-            "insert into ticket values(?,?,?,?)",
-            t.token(),
-            id,
-            t.shop(),
-            Timestamp.from(t.expires()));
-    }
-    return wallet(guest.id());
+      db.update("insert into pass(id,guest,course,tx,block_no) values(?,?,?,?,?)",
+          id, guest, course, issuance.tx(), issuance.block());
+      for (var ticket : issuance.tickets())
+        db.update("insert into ticket(token,pass,shop,expires) values(?,?,?,?)",
+            ticket.token(), id, ticket.shop(), Timestamp.from(ticket.expires()));
+      db.update("update pass_intent set finished=true where guest=? and course=?", guest, course);
+    });
   }
 
   @Transactional

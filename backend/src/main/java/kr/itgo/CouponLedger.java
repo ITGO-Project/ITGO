@@ -4,6 +4,7 @@ import java.math.BigInteger;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,10 +20,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.web3j.crypto.Hash;
+import org.web3j.crypto.Credentials;
+import org.web3j.crypto.RawTransaction;
+import org.web3j.crypto.TransactionEncoder;
+import org.web3j.utils.Numeric;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** Relays only known coupon operations to the pinned local demonstration deployment. */
+/** Relays known coupon operations to the configured, pinned deployment. */
 @Component
 class CouponLedger {
   static final String ISSUED = hash("TravelPassIssued(bytes32,address,uint256)");
@@ -53,30 +60,52 @@ class CouponLedger {
       Instant time) {}
 
   private final JdbcTemplate db;
+  private final RelayJournal journal;
   private final RestClient rpc;
+  private final Credentials signer;
+  private final int confirmations;
+  private final MeterRegistry meters;
   final Deployment deployment;
   private final AtomicLong sequence = new AtomicLong();
 
-  CouponLedger(
-      JdbcTemplate db,
-      ObjectMapper mapper,
+  CouponLedger(JdbcTemplate db, RelayJournal journal, ObjectMapper mapper,
+      MeterRegistry meters,
       @Value("${ITGO_DEPLOYMENT}") String file,
-      @Value("${ITGO_RPC_URL:http://127.0.0.1:8558}") URI endpoint)
-      throws Exception {
+      @Value("${ITGO_RPC_URL:http://127.0.0.1:8558}") URI endpoint,
+      @Value("${ITGO_OPERATOR_KEY_FILE:}") String keyFile,
+      @Value("${ITGO_CHAIN_ID:31337}") int expectedChain,
+      @Value("${ITGO_CONFIRMATIONS:1}") int confirmations) throws Exception {
     this.db = db;
-    if (!Set.of("localhost", "127.0.0.1", "[::1]").contains(endpoint.getHost())
-        || !"http".equals(endpoint.getScheme()))
-      throw new IllegalArgumentException("The local relayer requires a loopback RPC");
+    this.journal = journal;
+    this.meters = meters;
+    this.confirmations = confirmations;
     deployment = mapper.readValue(Path.of(file).toFile(), Deployment.class);
-    if (deployment.chainId() != 31337
+    boolean local = Set.of("localhost", "127.0.0.1", "[::1]").contains(endpoint.getHost())
+        && "http".equals(endpoint.getScheme()) && expectedChain == 31337;
+    if ((!local && (!"https".equals(endpoint.getScheme()) || keyFile.isBlank()))
+        || expectedChain <= 0 || deployment.chainId() != expectedChain || confirmations < 1
         || !deployment.contract().matches("0x[0-9a-fA-F]{40}")
         || !deployment.operator().matches("0x[0-9a-fA-F]{40}"))
-      throw new IllegalArgumentException("Unexpected local deployment");
-    var transport =
-        new JdkClientHttpRequestFactory(
-            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
+      throw new IllegalArgumentException("Invalid pinned relay configuration");
+    signer = keyFile.isBlank() ? null : loadKey(Path.of(keyFile));
+    if (signer != null && !signer.getAddress().equalsIgnoreCase(deployment.operator()))
+      throw new IllegalArgumentException("Operator key does not match the deployment");
+    var transport = new JdkClientHttpRequestFactory(
+        HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
     transport.setReadTimeout(Duration.ofSeconds(6));
     rpc = RestClient.builder().baseUrl(endpoint.toString()).requestFactory(transport).build();
+  }
+
+  private static Credentials loadKey(Path file) throws java.io.IOException {
+    String hex = Numeric.cleanHexPrefix(Files.readString(file).trim());
+    if (!hex.matches("[0-9a-fA-F]{64}") || new BigInteger(hex, 16).signum() <= 0
+        || new BigInteger(hex, 16).compareTo(org.web3j.crypto.Sign.CURVE_PARAMS.getN()) >= 0)
+      throw new IllegalArgumentException("Invalid operator key file");
+    return Credentials.create(hex);
+  }
+
+  String networkName() {
+    return deployment.chainId() == 31337 ? "로컬 EVM" : "EVM " + deployment.chainId();
   }
 
   static String hash(String s) {
@@ -105,6 +134,8 @@ class CouponLedger {
 
   private JsonNode call(String method, Object... params) {
     long id = sequence.incrementAndGet();
+    var timer = Timer.start(meters);
+    String outcome = "error";
     try {
       var response =
           rpc.post()
@@ -115,13 +146,20 @@ class CouponLedger {
           || response.path("id").asLong() != id
           || response.has("error")
           || !response.has("result")) throw unavailable();
+      outcome = "ok";
       return response.get("result");
     } catch (org.springframework.web.client.RestClientException ex) {
       throw unavailable();
+    } finally {
+      timer.stop(meters.timer("itgo.rpc.duration", "method", method, "outcome", outcome));
     }
   }
 
   void verify() {
+    verify(false);
+  }
+
+  private void verify(boolean bind) {
     var d = deployment;
     var block = call("eth_getBlockByNumber", "0x" + Long.toHexString(d.deployedBlock()), false);
     var code = call("eth_getCode", d.contract(), "latest").asText();
@@ -130,80 +168,111 @@ class CouponLedger {
         || !d.codeHash().equalsIgnoreCase(Hash.sha3(code))) throw unavailable();
     String binding =
         d.chainId() + "/" + d.contract().toLowerCase(java.util.Locale.ROOT) + "/" + d.blockHash();
-    db.update("insert into ledger_binding values(true,?) on conflict do nothing", binding);
-    if (!binding.equals(
-        db.queryForObject("select identity from ledger_binding where singleton", String.class)))
+    var stored = db.queryForList("select identity from ledger_binding where singleton", String.class);
+    if (stored.isEmpty() && !bind) return;
+    if (stored.isEmpty()) {
+      db.update("insert into ledger_binding values(true,?) on conflict do nothing", binding);
+      stored = db.queryForList("select identity from ledger_binding where singleton", String.class);
+    }
+    if (!stored.equals(List.of(binding))) throw unavailable();
+  }
+
+  private static String quantity(BigInteger value) { return "0x" + value.toString(16); }
+
+  private String sign(RelayJournal.Submission entry, String data) {
+    var nonce = BigInteger.valueOf(entry.nonce());
+    var gas = BigInteger.valueOf(10_000_000);
+    if (signer != null) {
+      var tx = RawTransaction.createTransaction(nonce, entry.gasPrice(), gas,
+          deployment.contract(), BigInteger.ZERO, data);
+      return Numeric.toHexString(TransactionEncoder.signMessage(
+          tx, deployment.chainId(), signer));
+    }
+    // Node-managed signing is enabled only for the pinned loopback Anvil deployment.
+    return call("eth_signTransaction", Map.of("type", "0x0", "from", deployment.operator(),
+        "to", deployment.contract(), "data", data, "gas", quantity(gas), "gasPrice", quantity(entry.gasPrice()),
+        "value", "0x0", "nonce", quantity(nonce), "chainId", quantity(BigInteger.valueOf(deployment.chainId())))).asText();
+  }
+
+  private RelayJournal.Submission prepare(String ref, String data, RelayJournal.Submission entry) {
+    String payloadHash = Hash.sha3(data);
+    if (entry == null) {
+      long pending = number(call("eth_getTransactionCount", deployment.operator(), "pending").asText());
+      var price = new BigInteger(call("eth_gasPrice").asText().substring(2), 16).max(BigInteger.ONE);
+      entry = journal.reserve(ref, payloadHash, deployment.operator().toLowerCase(java.util.Locale.ROOT), pending, price);
+    }
+    if (!payloadHash.equals(entry.payloadHash())) throw unavailable();
+    if (entry.raw() != null) return entry;
+    if (!deployment.operator().equalsIgnoreCase(entry.signer())) throw unavailable();
+    String raw = sign(entry, data);
+    if (!raw.matches("0x(?:[0-9a-fA-F]{2})+")) throw unavailable();
+    return journal.signed(ref, raw, Hash.sha3(raw));
+  }
+
+  // Only legacy/already-executed commands without their original journal entry need an indexed scan.
+  private JsonNode findPriorReceipt(String event, String ref, long lastBlock) {
+    for (long high = lastBlock; high >= deployment.deployedBlock();) {
+      long low = Math.max(deployment.deployedBlock(), high - 1999);
+      var logs = call("eth_getLogs", Map.of("address", deployment.contract(), "topics", List.of(event, ref),
+          "fromBlock", "0x" + Long.toHexString(low), "toBlock", "0x" + Long.toHexString(high)));
+      for (var log : logs) {
+        String hash = log.path("transactionHash").asText();
+        var receipt = call("eth_getTransactionReceipt", hash);
+        long height = number(log.path("blockNumber").asText());
+        if (canonicalReceipt(receipt, hash, height)) {
+          requireConfirmations(height);
+          for (var found : receipt.path("logs")) if (matches(found, event, ref)) return receipt;
+        }
+      }
+      high = low - 1;
+    }
+    return null;
+  }
+
+  private void requireConfirmations(long height) {
+    if (confirmations > 1 && number(call("eth_blockNumber").asText()) - height + 1 < confirmations)
       throw unavailable();
   }
 
-  private JsonNode receiptFor(String event, String ref, String calldata) {
-    // Multiple JVMs and network retries use the same lock, intent and indexed event.
-    db.query(
-        "select pg_advisory_xact_lock(394805106)",
-        rs -> {
-          return null;
-        });
-    verify();
-    var d = deployment;
-    var logs =
-        call(
-            "eth_getLogs",
-            Map.of(
-                "address",
-                d.contract(),
-                "fromBlock",
-                "0x" + Long.toHexString(d.deployedBlock()),
-                "toBlock",
-                "latest",
-                "topics",
-                List.of(event, ref)));
-    String tx;
-    if (!logs.isEmpty()) tx = logs.get(0).path("transactionHash").asText();
-    else
-      tx =
-          call(
-                  "eth_sendTransaction",
-                  Map.of(
-                      "from",
-                      d.operator(),
-                      "to",
-                      d.contract(),
-                      "data",
-                      calldata,
-                      "gas",
-                      "0x989680"))
-              .asText();
+  static ApiProblem reverted() {
+    return new ApiProblem(409, "LEDGER_REVERTED", "체인에서 이 요청을 거절했어요. 매장에 문의해 주세요.");
+  }
+
+  private JsonNode receiptFor(String event, String ref, String calldata, boolean legacyOrder, String passLookup) {
+    verify(true);
+    var existing = journal.get(ref);
+    if (existing == null && (legacyOrder || (passLookup != null && ref.equalsIgnoreCase(
+        call("eth_call", Map.of("to", deployment.contract(), "data", passLookup), "latest").asText())))) {
+      var original = findPriorReceipt(event, ref, number(call("eth_blockNumber").asText()));
+      if (original != null) return original;
+    }
+    var entry = prepare(ref, calldata, existing);
+    String tx = entry.hash();
+    var receipt = call("eth_getTransactionReceipt", tx);
+    if (receipt.isNull() && call("eth_getTransactionByHash", tx).isNull()) {
+      try {
+        if (!tx.equalsIgnoreCase(call("eth_sendRawTransaction", entry.raw()).asText())) throw unavailable();
+      } catch (ApiProblem uncertain) {
+        // A timeout or a duplicate broadcast can follow a successful send. Only the saved hash is retried.
+        if (call("eth_getTransactionByHash", tx).isNull()) throw uncertain;
+      }
+    }
     for (int i = 0; i < 25; i++) {
-      var r = call("eth_getTransactionReceipt", tx);
-      if (!r.isNull()) {
-        if (!"0x1".equals(r.path("status").asText())
-            || !d.contract().equalsIgnoreCase(r.path("to").asText())) throw unavailable();
-        var canonical = call("eth_getBlockByNumber", r.path("blockNumber").asText(), false);
-        if (!r.path("blockHash").asText().equals(canonical.path("hash").asText()))
-          throw unavailable();
-        for (var log : r.path("logs")) if (matches(log, event, ref)) return r;
-        // A relayed retry may have succeeded with no new logs; return the first committed event.
-        var prior =
-            call(
-                "eth_getLogs",
-                Map.of(
-                    "address",
-                    d.contract(),
-                    "fromBlock",
-                    "0x" + Long.toHexString(d.deployedBlock()),
-                    "toBlock",
-                    "latest",
-                    "topics",
-                    List.of(event, ref)));
-        if (!prior.isEmpty()) {
-          tx = prior.get(0).path("transactionHash").asText();
-          continue;
-        }
+      if (receipt.isNull()) receipt = call("eth_getTransactionReceipt", tx);
+      if (!receipt.isNull()) {
+        long block = number(receipt.path("blockNumber").asText());
+        var canonical = call("eth_getBlockByNumber", receipt.path("blockNumber").asText(), false);
+        if (!receipt.path("blockHash").asText().equalsIgnoreCase(canonical.path("hash").asText())) throw unavailable();
+        requireConfirmations(block);
+        if (!tx.equalsIgnoreCase(receipt.path("transactionHash").asText())
+            || !deployment.contract().equalsIgnoreCase(receipt.path("to").asText())) throw unavailable();
+        if (!"0x1".equals(receipt.path("status").asText())) throw reverted();
+        for (var log : receipt.path("logs")) if (matches(log, event, ref)) return receipt;
+        var original = findPriorReceipt(event, ref, block);
+        if (original != null) return original;
         throw unavailable();
       }
-      try {
-        Thread.sleep(120);
-      } catch (InterruptedException ex) {
+      try { Thread.sleep(120); } catch (InterruptedException ex) {
         Thread.currentThread().interrupt();
         throw unavailable();
       }
@@ -224,7 +293,8 @@ class CouponLedger {
             + uint(course)
             + address(wallet)
             + ref.substring(2);
-    var r = receiptFor(ISSUED, ref, data);
+    String lookup = hash("travelPassOf(uint256,address)").substring(0, 10) + uint(course) + address(wallet);
+    var r = receiptFor(ISSUED, ref, data, false, lookup);
     var tickets = issuedTickets(r, course, wallet, ref);
     if (tickets.isEmpty()) throw unavailable();
     return new Issuance(r.path("transactionHash").asText(), number(r.path("blockNumber").asText()), tickets);
@@ -272,7 +342,7 @@ class CouponLedger {
     return false;
   }
 
-  Receipt redeem(long token, String holder, int shop, int gross, String ref) {
+  Receipt redeem(long token, String holder, int shop, int gross, String ref, boolean legacyOrder) {
     String data =
         hash("redeemTravelOrder(uint256,address,uint256,uint256,bytes32)").substring(0, 10)
             + uint(token)
@@ -280,7 +350,7 @@ class CouponLedger {
             + uint(shop)
             + uint(gross)
             + ref.substring(2);
-    var r = receiptFor(REDEMPTION, ref, data);
+    var r = receiptFor(REDEMPTION, ref, data, legacyOrder, null);
     for (var log : r.path("logs"))
       if (matches(log, REDEMPTION, ref)) {
         var topics = log.path("topics");
