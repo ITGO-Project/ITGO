@@ -5,6 +5,7 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import pg from "pg";
 import { fps, backgrounds, encode } from "./film.mjs";
+import { checkCouponUx } from "./check-coupon-ux.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url)),
   runtime = path.join(root, ".itgo");
 const rehearsal = process.argv.includes("--rehearsal"),
@@ -51,7 +52,7 @@ let foreground = tour,
   frames;
 try {
   await Promise.all([tour.goto(base), terminal.goto(base + "/merchant")]);
-  await btn(tour, "이 코스로 일정 짜기").waitFor();
+  await btn(tour, "이 코스의 패스 보기").waitFor();
   await terminal.getByLabel("매장 접근 키").fill(await key("cafe-key"));
   await btn(terminal, "매장 열기").click();
   await btn(terminal, "쿠폰 QR 확인").waitFor();
@@ -93,26 +94,30 @@ try {
   await at(3.1);
   await tour.getByRole("button", { name: /부산 동부 해안 코스 가게/ }).click();
   await at(4.9);
-  await btn(tour, "이 코스로 일정 짜기").click();
-  await btn(tour, "무료 패스 발급").waitFor();
+  await btn(tour, "이 코스의 패스 보기").click();
+  await btn(tour, "무료 패스 받기").waitFor();
   await shot(tour, "pass");
   await at(6.2);
-  await btn(tour, "유료 패스").click();
-  await tour.getByText("상품과 가격을 준비하고 있어요").waitFor();
+  await tour.getByRole("button", { name: /^유료 패스/ }).click();
+  await tour.getByText("혜택과 가격을 준비하고 있어요.").waitFor();
+  assert.equal(await tour.locator(".stops .stop").count(), 0);
+  await shot(tour, "paid-preview");
   await at(8.0);
   await btn(tour, "무료 패스").click();
   await at(9.2);
-  await btn(tour, "무료 패스 발급").click();
+  await btn(tour, "무료 패스 받기").click();
   await tour.getByRole("heading", { name: "내 패스", exact: true }).waitFor();
-  const cafeCoupon = tour.locator("button.coupon").filter({ hasText: "광안리 카페 B" });
+  const cafeCoupon = btn(tour, "광안리 카페 B QR 보기");
   await cafeCoupon.waitFor();
   await shot(tour, "wallet");
+  const benefitPage = await tourContext.newPage();
+  await benefitPage.goto(tour.url());
+  await btn(benefitPage, "광안리 카페 B 쿠폰 상세").click();
+  await benefitPage.getByRole("dialog", {name: "쿠폰 상세"}).waitFor();
+  await shot(benefitPage, "benefit");
+  await benefitPage.close();
   await at(12.1);
   await cafeCoupon.click();
-  await tour.getByRole("heading", {name:"쿠폰 상세"}).waitFor();
-  await shot(tour, "benefit");
-  await at(13.8);
-  await btn(tour, "매장에서 QR 제시").click();
   const qr = tour.locator(".qr-panel svg");
   await qr.waitFor();
   const qrImage = await qr.screenshot();
@@ -123,19 +128,21 @@ try {
   await terminal
     .getByLabel("쿠폰 QR 이미지 선택")
     .setInputFiles({ name: "presented-coupon.png", mimeType: "image/png", buffer: qrImage });
-  await terminal.getByText("쿠폰 QR을 읽었어요").waitFor();
+  await terminal.getByText("쿠폰 코드를 읽었어요").waitFor();
   await at(20.5);
   await terminal.getByLabel("할인 전 주문 금액", { exact: true }).fill("6000");
+  await shot(terminal, "counter");
   await at(22.3);
-  await btn(terminal, "쿠폰 사용 요청").click();
+  await btn(terminal, "쿠폰 사용 확정").click();
   await terminal.getByRole("heading", { name: "쿠폰 사용 완료", exact: true }).waitFor();
   await shot(terminal, "accepted");
   await tour.getByRole("heading", { name: "사용 내역", exact: true }).waitFor();
   await shot(tour, "coupon-used");
   await at(28.0);
+  await terminal.getByText("같은 주문이나 쿠폰 다시 확인", {exact: true}).click();
   await btn(terminal, "같은 쿠폰으로 새 주문").click();
   await at(30.7);
-  await btn(terminal, "쿠폰 사용 요청").click();
+  await btn(terminal, "쿠폰 사용 확정").click();
   await terminal.getByRole("heading", { name: "이미 사용한 쿠폰이에요" }).waitFor();
   await shot(terminal, "rejected");
   await at(37.1);
@@ -239,7 +246,7 @@ try {
   await ownerContext.close();
   const desktop = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ko-KR" });
   await desktop.goto(base);
-  await btn(desktop, "이 코스로 일정 짜기").waitFor();
+  await btn(desktop, "이 코스의 패스 보기").waitFor();
   assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await shot(desktop, "desktop");
   await btn(tour,"코스 탐색").click();
@@ -253,7 +260,8 @@ try {
   assert.equal(await desktop.locator(".source-photo img").count(), 3);
   assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await desktop.close();
-  if (!rehearsal) await encode(scratch, out);
+  if (rehearsal) await checkCouponUx(browser, terminalContext, base);
+  else await encode(scratch, out);
   console.log(
     JSON.stringify({
       status: "PASS",

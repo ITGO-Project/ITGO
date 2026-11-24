@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArrowLeft,
@@ -51,12 +51,20 @@ export default function Merchant() {
   const [code, setCode] = useState(""),
     [gross, setGross] = useState(""),
     [scanned, setScanned] = useState(false);
+  const amountInput = useRef<HTMLInputElement>(null);
+  const resultTitle = useRef<HTMLHeadingElement>(null);
+  const [proofFrom, setProofFrom] = useState<"home" | "result">("home");
+  const [codeTouched, setCodeTouched] = useState(false);
   const [order, setOrder] = useState<Sale | null>(null),
     [result, setResult] = useState<Entry | null>(null),
     [proof, setProof] = useState<Proof | null>(null);
   const [planOpen, setPlanOpen] = useState(false),
     [purpose, setPurpose] = useState(""),
     [target, setTarget] = useState("");
+  useEffect(() => {
+    if (screen === "counter" && scanned) amountInput.current?.focus();
+    if (screen === "result") resultTitle.current?.focus();
+  }, [screen, scanned]);
   useEffect(() => {
     let live = true;
     api<Dashboard>("/merchant/state")
@@ -102,6 +110,7 @@ export default function Merchant() {
     setOrder(null);
     setResult(null);
     setProof(null);
+    setCodeTouched(false);
     if (!keep) {
       setCode("");
       setGross("");
@@ -140,6 +149,11 @@ export default function Merchant() {
           sessionStorage.removeItem(terminalSlot);
           setOrder(null);
         }
+        if (!(e instanceof ApiError) || e.status >= 500) {
+          throw new Error(
+            "아직 할인 적용 여부를 확인할 수 없어요. 같은 주문으로 다시 확인해 주세요.",
+          );
+        }
         throw e;
       }
     }
@@ -149,17 +163,27 @@ export default function Merchant() {
   }
   async function openProof(row: Entry) {
     const verified = await api<Proof>("/merchant/proof/" + row.order_id);
+    setProofFrom(screen === "result" ? "result" : "home");
     setProof(verified);
     go("proof");
   }
-  const formOk =
-    /^ITGO1-[A-F0-9]{20}$/.test(code.trim().toUpperCase()) &&
-    /^\d+$/.test(gross) &&
-    Number(gross) > 0 &&
-    Number(gross) <= 10000000;
+  const codeOk = /^ITGO1-[A-F0-9]{20}$/.test(code.trim().toUpperCase());
+  const minimum = state?.shop.minimum ?? 0;
+  const amountHint = !gross
+    ? ""
+    : Number(gross) < minimum
+      ? `이 가게 쿠폰은 ${won(minimum)} 이상 주문할 때 쓸 수 있어요.`
+      : Number(gross) > 10000000
+        ? "주문 금액은 1,000만 원까지 입력할 수 있어요."
+        : "";
+  const formOk = scanned && codeOk && Number(gross) > 0 && !amountHint;
+  const retryingOrder =
+    order && order.gross === Number(gross) && order.code === code.trim().toUpperCase();
+  const back = () =>
+    screen === "proof" && proofFrom === "result" ? go("result") : void run(dashboard);
   return (
     <>
-      <Header merchant back={state && screen !== "home" ? () => void run(dashboard) : undefined} />
+      <Header merchant back={state && screen !== "home" ? back : undefined} />
       <main className="partner">
         <div className="partner-inner">
           {!ready ? (
@@ -325,62 +349,134 @@ export default function Merchant() {
                       <ScanLine size={15} />
                       {state.shop.name}
                     </span>
-                    <h1>쿠폰 QR 확인</h1>
-                    <p>손님이 보여주는 쿠폰을 읽고, 할인 전 주문 금액을 입력하세요.</p>
+                    <h1>{scanned ? "주문 금액 입력" : "쿠폰 QR 확인"}</h1>
+                    {!scanned && <p>손님이 보여주는 쿠폰 QR을 읽어주세요.</p>}
                   </div>
                   <form
                     className="card counter-card"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void run(() => submit());
+                      if (formOk) void run(() => submit());
                     }}
                   >
-                    <Scanner
-                      onCode={(v) => {
-                        setCode(v);
-                        setScanned(true);
-                        setError("");
-                      }}
-                      onError={setError}
-                    />
-                    {scanned && (
-                      <div className="scan-ok">
-                        <CircleCheck size={16} /> 쿠폰 QR을 읽었어요
-                      </div>
-                    )}
-                    <label className="field">
-                      쿠폰 코드
-                      <input
-                        aria-label="쿠폰 코드"
-                        autoCapitalize="characters"
-                        spellCheck={false}
-                        autoComplete="off"
-                        placeholder="ITGO1-…"
-                        value={code}
-                        onChange={(e) => {
-                          setCode(e.target.value.toUpperCase());
-                          setScanned(false);
-                        }}
-                      />
-                    </label>
-                    <label className="field">
-                      할인 전 주문 금액
-                      <div className="money-field">
-                        <input
-                          aria-label="할인 전 주문 금액"
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          placeholder="0"
-                          value={gross}
-                          onChange={(e) => setGross(e.target.value.replace(/[^0-9]/g, ""))}
+                    {!scanned ? (
+                      <>
+                        <Scanner
+                          onCode={(v) => {
+                            setCode(v);
+                            setScanned(true);
+                            setCodeTouched(false);
+                            setError("");
+                          }}
+                          onError={setError}
                         />
-                        <b>원</b>
-                      </div>
-                    </label>
-                    <p className="hint">로컬 매장 주문으로 쿠폰 사용을 확인해요.</p>
-                    <Action type="submit" disabled={!formOk} busy={busy}>
-                      쿠폰 사용 요청 <ArrowRight size={17} />
-                    </Action>
+                        <details className="manual-entry">
+                          <summary>쿠폰 코드 직접 입력</summary>
+                          <label className="field">
+                            쿠폰 코드
+                            <input
+                              aria-label="쿠폰 코드"
+                              autoCapitalize="characters"
+                              spellCheck={false}
+                              autoComplete="off"
+                              placeholder="ITGO1-…"
+                              value={code}
+                              aria-invalid={codeTouched && !codeOk}
+                              aria-describedby={
+                                codeTouched && !codeOk ? "coupon-code-error" : undefined
+                              }
+                              onBlur={() => setCodeTouched(Boolean(code.trim()))}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                  event.preventDefault();
+                                  setCodeTouched(true);
+                                  if (codeOk) {
+                                    setScanned(true);
+                                    setError("");
+                                  }
+                                }
+                              }}
+                              onChange={(e) => {
+                                setCode(e.target.value.toUpperCase());
+                                setCodeTouched(false);
+                              }}
+                            />
+                          </label>
+                          {codeTouched && !codeOk && (
+                            <p className="field-error" id="coupon-code-error" role="status">
+                              손님의 QR 아래에 있는 직원용 입력 코드를 끝까지 입력해 주세요.
+                            </p>
+                          )}
+                          <Action
+                            secondary
+                            disabled={!code.trim()}
+                            onClick={() => {
+                              setCodeTouched(true);
+                              if (codeOk) {
+                                setScanned(true);
+                                setError("");
+                              }
+                            }}
+                          >
+                            입력 코드 확인
+                          </Action>
+                        </details>
+                      </>
+                    ) : (
+                      <>
+                        <div className="scan-ok">
+                          <span role="status">
+                            <CircleCheck size={16} /> 쿠폰 코드를 읽었어요
+                          </span>
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => {
+                              setCode("");
+                              setScanned(false);
+                              setCodeTouched(false);
+                              setError("");
+                            }}
+                          >
+                            다시 읽기
+                          </button>
+                        </div>
+                        <label className="field">
+                          할인 전 주문 금액
+                          <div className="money-field">
+                            <input
+                              aria-label="할인 전 주문 금액"
+                              ref={amountInput}
+                              aria-invalid={Boolean(amountHint)}
+                              aria-describedby="amount-hint"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              placeholder="0"
+                              value={gross}
+                              onChange={(e) => setGross(e.target.value.replace(/[^0-9]/g, ""))}
+                            />
+                            <b>원</b>
+                          </div>
+                        </label>
+                        <p
+                          className={amountHint ? "field-error" : "hint"}
+                          id="amount-hint"
+                          role="status"
+                        >
+                          {amountHint ||
+                            `${won(minimum)} 이상 주문 시 ${won(state.shop.discount)} 할인`}
+                        </p>
+                        <Action type="submit" disabled={!formOk} busy={busy}>
+                          {busy
+                            ? "사용 여부 확인 중"
+                            : retryingOrder
+                              ? "같은 주문 다시 확인"
+                              : "쿠폰 사용 확정"}{" "}
+                          <ArrowRight size={17} />
+                        </Action>
+                      </>
+                    )}
+                    {error && <Notice>{error}</Notice>}
                   </form>
                 </section>
               )}
@@ -391,7 +487,7 @@ export default function Merchant() {
                       {result.reason ? <LockKeyhole size={30} /> : <Check size={33} />}
                     </div>
                     <span className="eyebrow">{state.shop.name}</span>
-                    <h1>
+                    <h1 ref={resultTitle} tabIndex={-1}>
                       {result.reason === 0
                         ? "쿠폰 사용 완료"
                         : result.reason === 5
@@ -400,43 +496,48 @@ export default function Merchant() {
                     </h1>
                     <p>
                       {result.reason === 0
-                        ? "이 주문에 할인을 한 번 적용했어요."
-                        : "이 주문에는 할인을 적용하지 않았어요."}
+                        ? `이번 주문에서 ${won(result.discount)}을 할인했어요.`
+                        : result.reason === 5
+                          ? "앞선 주문에서 사용했어요. 이번 주문의 할인은 0원이에요."
+                          : "이 주문에는 할인을 적용하지 않았어요."}
                     </p>
                     <dl className="facts">
-                      <div>
-                        <dt>쿠폰</dt>
-                        <dd>#{result.token}</dd>
-                      </div>
                       <div>
                         <dt>주문 금액</dt>
                         <dd>{won(result.gross)}</dd>
                       </div>
                       <div>
-                        <dt>적용한 할인</dt>
-                        <dd>{won(result.discount)}</dd>
+                        <dt>쿠폰 할인</dt>
+                        <dd>
+                          {result.discount > 0 ? "−" : ""}
+                          {won(result.discount)}
+                        </dd>
                       </div>
-                      {result.reason === 0 && (
-                        <div className="total">
-                          <dt>할인 후 금액</dt>
-                          <dd>{won(result.gross - result.discount)}</dd>
-                        </div>
-                      )}
+                      <div className="total">
+                        <dt>할인 후 주문 금액</dt>
+                        <dd>{won(result.gross - result.discount)}</dd>
+                      </div>
                       <div>
                         <dt>주문 번호</dt>
                         <dd>{short(result.order_id)}</dd>
                       </div>
                     </dl>
-                    <Action onClick={() => void run(dashboard)}>
-                      매장 이용 기록 보기 <ChevronRight size={16} />
+                    <Action onClick={() => newOrder()}>
+                      <ScanLine size={17} /> 다음 쿠폰 스캔
                     </Action>
-                    <button className="text-button" onClick={() => void run(() => openProof(result))}>
-                      이 주문의 기술 증빙
+                    <Action secondary busy={busy} onClick={() => void run(dashboard)}>
+                      매장 이용 기록 보기
+                    </Action>
+                    <button
+                      className="text-button"
+                      onClick={() => void run(() => openProof(result))}
+                    >
+                      이 주문의 거래 증빙 보기
                     </button>
                   </article>
                   {result.reason === 0 && (
-                    <div className="card counter-tools">
-                      <h2>주문 확인</h2>
+                    <details className="card counter-tools">
+                      <summary>같은 주문이나 쿠폰 다시 확인</summary>
                       <button className="link-row" onClick={() => newOrder(true)}>
                         <ReceiptText size={17} />
                         같은 쿠폰으로 새 주문 <ChevronRight size={15} />
@@ -451,7 +552,7 @@ export default function Merchant() {
                         <Clock3 size={17} />
                         같은 주문 다시 확인 <ChevronRight size={15} />
                       </button>
-                    </div>
+                    </details>
                   )}
                 </section>
               )}
@@ -515,7 +616,7 @@ export default function Merchant() {
                   </article>
                 </section>
               )}
-              {error && !planOpen && <Notice>{error}</Notice>}
+              {error && !planOpen && screen !== "counter" && <Notice>{error}</Notice>}
               {planOpen && (
                 <Sheet title="가게 성장 계획" onClose={() => setPlanOpen(false)}>
                   <span className="eyebrow">
@@ -559,7 +660,10 @@ export default function Merchant() {
                     onClick={() =>
                       void run(async () => {
                         setState(
-                          await api<Dashboard>("/merchant/plan", { purpose, amount: Number(target) }),
+                          await api<Dashboard>("/merchant/plan", {
+                            purpose,
+                            amount: Number(target),
+                          }),
                         );
                         setPlanOpen(false);
                       })

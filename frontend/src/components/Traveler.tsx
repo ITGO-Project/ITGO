@@ -25,7 +25,9 @@ import ProductPhoto from "./ProductPhoto";
 import { Action, Header, Notice, Sheet } from "./Shell";
 import {
   api,
+  ApiError,
   day,
+  fmtTime,
   openTraveler,
   won,
   travelTime,
@@ -55,13 +57,17 @@ export default function Traveler() {
   const [travelDate, setTravelDate] = useState("");
   const [qr, setQr] = useState<{ code: string; expires: string; token: number } | null>(null),
     [clock, setClock] = useState(Date.now());
+  const [openingQr, setOpeningQr] = useState(false);
   const [busy, setBusy] = useState(false),
     [ready, setReady] = useState(false),
     [error, setError] = useState("");
   const [message, setMessage] = useState(""),
     [reload, setReload] = useState(0);
-  const scroll = useRef<HTMLElement>(null);
+  const qrRequest = useRef(0);
+  const ticketOpener = useRef<HTMLButtonElement | null>(null);
   const setPage = (v: View, id = selected) => {
+    qrRequest.current++;
+    setOpeningQr(false);
     setView(v);
     setSelected(id);
     setError("");
@@ -72,6 +78,8 @@ export default function Traveler() {
   };
   useEffect(() => {
     function sync() {
+      qrRequest.current++;
+      setOpeningQr(false);
       const q = new URLSearchParams(location.search);
       const v = q.get("view") as View;
       setView(pages.includes(v) ? v : "explore");
@@ -113,26 +121,30 @@ export default function Traveler() {
   useEffect(() => {
     if (!qr) return;
     let live = true;
-    const timer = setInterval(async () => {
-      if (!live) return;
-      setClock(Date.now());
+    const timer = setInterval(() => setClock(Date.now()), 1000);
+    let nextPoll: ReturnType<typeof setTimeout>;
+    async function poll(token: number) {
       try {
         const w = await api<Wallet>("/wallet");
         if (!live) return;
         setWallet(w);
-        const used = w.tickets.find((t) => t.token === qr.token && t.state === "used");
-        if (used) {
+        const updated = w.tickets.find((t) => t.token === token && t.state !== "available");
+        if (updated) {
           setQr(null);
-          setDetail(used);
-          setMessage("쿠폰 사용이 확인됐어요.");
+          setDetail(updated);
+          if (updated.state === "used") setMessage("쿠폰 사용이 확인됐어요.");
+          return;
         }
       } catch {
         /* Keep the code available until its stated expiry. */
       }
-    }, 1000);
+      if (live) nextPoll = setTimeout(() => void poll(token), 1500);
+    }
+    nextPoll = setTimeout(() => void poll(qr.token), 1000);
     return () => {
       live = false;
       clearInterval(timer);
+      clearTimeout(nextPoll);
     };
   }, [qr]);
   useEffect(() => {
@@ -164,16 +176,42 @@ export default function Traveler() {
     const pool = catalog.courses.filter((c) => t === "전체" || c.theme.includes(t));
     if (!pool.some((c) => c.id === selected) && pool[0]) setSelected(pool[0].id);
   };
-  const getQr = () =>
-    act(async () => {
-      if (!detail) return;
-      const q = await api<{ code: string; expires: string; token: number }>(
-        "/tickets/" + detail.token + "/qr",
-        {},
-      );
-      setQr(q);
-      setClock(Date.now());
+  const getQr = (ticket: Ticket) => {
+    if (busy) return;
+    const request = ++qrRequest.current;
+    setDetail(ticket);
+    setQr(null);
+    setOpeningQr(true);
+    void act(async () => {
+      try {
+        const code = await api<{ code: string; expires: string; token: number }>(
+          "/tickets/" + ticket.token + "/qr",
+          {},
+        );
+        if (request !== qrRequest.current) return;
+        setQr(code);
+        setClock(Date.now());
+      } catch (e) {
+        if (request !== qrRequest.current) return;
+        if (e instanceof ApiError && e.status === 409) {
+          const updated = (await refresh()).tickets.find((t) => t.token === ticket.token);
+          if (request !== qrRequest.current) return;
+          if (updated && updated.state !== "available") {
+            setQr(null);
+            setDetail(updated);
+            return;
+          }
+        }
+        throw e;
+      } finally {
+        if (request === qrRequest.current) setOpeningQr(false);
+      }
     });
+  };
+  const secondsLeft = qr ? Math.max(0, Math.ceil((Date.parse(qr.expires) - clock) / 1000)) : 0;
+  let detailTitle = detail?.state === "used" ? "사용 내역" : "쿠폰 상세";
+  if (openingQr) detailTitle = "쿠폰 QR을 준비하고 있어요";
+  if (qr) detailTitle = secondsLeft > 0 ? "직원에게 QR을 보여주세요" : "QR 표시 시간이 끝났어요";
   const tabs: [View, string, typeof Compass][] = [
     ["explore", "코스 탐색", Compass],
     ["wallet", "내 패스", WalletCards],
@@ -186,7 +224,7 @@ export default function Traveler() {
         action={() => setCity(true)}
         back={view === "pass" ? () => setPage("explore") : undefined}
       />
-      <main ref={scroll} className={"traveler page-" + view}>
+      <main className={"traveler page-" + view}>
         {!ready ? (
           <div className="loading-panel">
             {error ? (
@@ -240,7 +278,6 @@ export default function Traveler() {
                     <strong>
                       추천 코스 <em>{filtered.length}</em>
                     </strong>
-                    <span>코스 탐색은 무료예요</span>
                   </div>
                   <div className="course-list">
                     {filtered.map((c) => {
@@ -274,7 +311,7 @@ export default function Traveler() {
                               <Check size={14} />
                             </span>
                           ) : (
-                            <ChevronRight size={17} />
+                            <span className="course-unselected" aria-hidden="true" />
                           )}
                         </button>
                       );
@@ -287,7 +324,7 @@ export default function Traveler() {
                         setPage("pass");
                       }}
                     >
-                      이 코스로 일정 짜기 <ArrowRight size={17} />
+                      이 코스의 패스 보기 <ArrowRight size={17} />
                     </Action>
                   </div>
                 </section>
@@ -325,49 +362,61 @@ export default function Traveler() {
                         className={tier === t ? "active" : ""}
                         onClick={() => setTier(t)}
                       >
-                        {t === "free" ? "무료 패스" : "유료 패스"}
+                        {t === "free" ? (
+                          "무료 패스"
+                        ) : (
+                          <>
+                            유료 패스 <small>준비 중</small>
+                          </>
+                        )}
                       </button>
                     ))}
                   </div>
                   <div className="price-row">
                     <div>
-                      <b>{tier === "free" ? "기본 혜택" : "추가 할인·체험"}</b>
+                      <b>
+                        {tier === "free" ? `가게별 쿠폰 ${stops.length}장` : "추가 할인과 체험"}
+                      </b>
                       <small>
                         {tier === "free"
-                          ? "각 가게에서 한 번씩 사용해요"
-                          : "상품과 가격을 준비하고 있어요"}
+                          ? "원하는 순서로, 가게마다 한 번씩 쓸 수 있어요."
+                          : "혜택과 가격을 준비하고 있어요."}
                       </small>
                     </div>
-                    <strong>{tier === "free" ? "0원" : "준비 중"}</strong>
+                    {tier === "free" && <strong>0원</strong>}
                   </div>
-                  <div className="stops">
-                    {stops.map((s) => (
-                      <button key={s.id} className="stop" onClick={() => setShop(s)}>
-                        <ProductPhoto src={s.venue_photo} alt={s.venue_alt} sizes="46px" />
-                        <span>
-                          <b>{s.name}</b>
-                          <small>{s.benefit}</small>
-                        </span>
-                        <ChevronRight size={16} />
-                      </button>
-                    ))}
-                  </div>
-                  <small className="hint">패스 이용료와 가게 상품대금은 따로 결제해요.</small>
+                  {tier === "free" && (
+                    <div className="stops">
+                      {stops.map((s) => (
+                        <button key={s.id} className="stop" onClick={() => setShop(s)}>
+                          <ProductPhoto src={s.venue_photo} alt={s.venue_alt} sizes="46px" />
+                          <span>
+                            <b>{s.name}</b>
+                            <small>{s.benefit}</small>
+                          </span>
+                          <ChevronRight size={16} />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {tier === "free" ? (
-                    <Action
-                      busy={busy}
-                      onClick={() =>
-                        act(async () => {
-                          if (!claimed) {
-                            setWallet(await api<Wallet>("/passes/" + course.id, {}));
-                            setMessage("무료 패스를 발급했어요.");
-                          }
-                          setPage("wallet");
-                        })
-                      }
-                    >
-                      {claimed ? "내 패스 열기" : "무료 패스 발급"} <TicketIcon size={17} />
-                    </Action>
+                    <>
+                      <small className="hint">음식과 상품은 가게에서 따로 결제해요.</small>
+                      <Action
+                        busy={busy}
+                        onClick={() =>
+                          act(async () => {
+                            if (!claimed) {
+                              setWallet(await api<Wallet>("/passes/" + course.id, {}));
+                              setMessage("무료 패스를 발급했어요.");
+                            }
+                            setPage("wallet");
+                          })
+                        }
+                      >
+                        {claimed ? "내 패스 열기" : "무료 패스 받기"} <TicketIcon size={17} />
+                      </Action>
+                    </>
                   ) : (
                     <Action secondary onClick={() => setTier("free")}>
                       무료 패스 보기
@@ -420,28 +469,47 @@ export default function Traveler() {
                         </div>
                         <div className="coupon-list">
                           {tickets.map((t) => (
-                            <button
-                              className={"coupon " + t.state}
-                              key={t.token}
-                              onClick={() => {
-                                setDetail(t);
-                                setError("");
-                              }}
-                            >
-                              <ProductPhoto src={t.photo} alt={t.photo_alt} sizes="64px" />
-                              <span className="coupon-main">
-                                <small>{t.name}</small>
-                                <strong>{t.benefit}</strong>
-                                <span>{won(t.minimum)} 이상 주문</span>
-                              </span>
-                              <span className={"status " + t.state}>
-                                {t.state === "used"
-                                  ? "사용 완료"
-                                  : t.state === "expired"
-                                    ? "기간 만료"
-                                    : "QR 보기"}
-                              </span>
-                            </button>
+                            <div className={"coupon " + t.state} key={t.token}>
+                              <button
+                                className="coupon-info"
+                                id={"wallet-ticket-" + t.token}
+                                aria-label={
+                                  t.name + (t.state === "used" ? " 사용 내역" : " 쿠폰 상세")
+                                }
+                                onClick={(event) => {
+                                  ticketOpener.current = event.currentTarget;
+                                  setDetail(t);
+                                  setError("");
+                                }}
+                              >
+                                <ProductPhoto src={t.photo} alt={t.photo_alt} sizes="64px" />
+                                <span className="coupon-main">
+                                  <small>{t.name}</small>
+                                  <strong>
+                                    {t.benefit} <ChevronRight size={13} aria-hidden="true" />
+                                  </strong>
+                                  <span>{won(t.minimum)} 이상 주문</span>
+                                </span>
+                              </button>
+                              {t.state === "available" ? (
+                                <button
+                                  className="status available"
+                                  aria-disabled={busy || undefined}
+                                  aria-label={t.name + " QR 보기"}
+                                  onClick={(event) => {
+                                    if (busy) return;
+                                    ticketOpener.current = event.currentTarget;
+                                    getQr(t);
+                                  }}
+                                >
+                                  <ScanLine size={16} /> QR 보기
+                                </button>
+                              ) : (
+                                <span className={"status " + t.state}>
+                                  {t.state === "used" ? "사용 완료" : "기간 만료"}
+                                </span>
+                              )}
+                            </div>
                           ))}
                         </div>
                       </div>
@@ -468,7 +536,14 @@ export default function Traveler() {
                   <h2>방문한 가게</h2>
                   {used.length ? (
                     used.map((t) => (
-                      <button key={t.token} className="visit-card" onClick={() => setDetail(t)}>
+                      <button
+                        key={t.token}
+                        className="visit-card"
+                        onClick={(event) => {
+                          ticketOpener.current = event.currentTarget;
+                          setDetail(t);
+                        }}
+                      >
                         <ProductPhoto src={t.venue_photo} alt={t.venue_alt} sizes="110px" />
                         <span>
                           <small>
@@ -611,29 +686,59 @@ export default function Traveler() {
       )}
       {detail && (
         <Sheet
-          title={qr ? "매장에 QR을 보여주세요" : detail.state === "used" ? "사용 내역" : "쿠폰 상세"}
+          title={detailTitle}
           onClose={() => {
+            qrRequest.current++;
+            const opener = ticketOpener.current;
+            const token = detail.token;
+            setOpeningQr(false);
             setQr(null);
             setDetail(null);
             setError("");
+            requestAnimationFrame(() => {
+              const target = opener?.isConnected
+                ? opener
+                : document.getElementById("wallet-ticket-" + token);
+              target?.focus({ preventScroll: true });
+            });
           }}
         >
-          {qr ? (
+          {openingQr ? (
+            <p className="muted" role="status">
+              {detail.name} 쿠폰을 확인하고 있어요.
+            </p>
+          ) : qr ? (
             <>
-              <div className="qr-panel">
-                <QRCodeSVG value={qr.code} size={196} marginSize={4} level="M" />
-                <b>{detail.name}</b>
-                <span>{Math.max(0, Math.ceil((Date.parse(qr.expires) - clock) / 1000))}초 남음</span>
-              </div>
-              <details className="manual-code">
-                <summary>직원용 입력 코드</summary>
-                <code data-testid="presentation-code">{qr.code}</code>
-              </details>
-              <p className="hint">직원이 주문 금액을 확인하면 사용 결과가 표시돼요.</p>
-              {Date.parse(qr.expires) <= clock && (
-                <Action busy={busy} onClick={getQr}>
-                  QR 다시 발급
-                </Action>
+              {secondsLeft > 0 ? (
+                <>
+                  <div className="qr-panel">
+                    <QRCodeSVG
+                      value={qr.code}
+                      size={196}
+                      marginSize={4}
+                      level="M"
+                      title="직원이 스캔할 쿠폰 QR 코드"
+                    />
+                    <b>{detail.name}</b>
+                    <span role="timer" aria-live="off">
+                      남은 시간 {Math.floor(secondsLeft / 60)}분 {secondsLeft % 60}초
+                    </span>
+                  </div>
+                  <details className="manual-code">
+                    <summary>직원용 입력 코드</summary>
+                    <code data-testid="presentation-code">{qr.code}</code>
+                  </details>
+                  <p className="hint">직원이 할인을 적용하면 이 화면에 사용 내역이 떠요.</p>
+                </>
+              ) : (
+                <>
+                  <p className="muted" role="status">
+                    직원에게 보여줄 새 QR을 받아주세요.
+                  </p>
+                  <Action busy={busy} onClick={() => getQr(detail)}>
+                    새 QR 받기
+                  </Action>
+                </>
               )}
             </>
           ) : (
@@ -650,32 +755,54 @@ export default function Traveler() {
                   {detail.name}
                 </span>
                 <h3>{detail.benefit}</h3>
-                <p>{detail.state === "used" ? "사용 완료" : "매장 전용 쿠폰"}</p>
+                <p>
+                  {detail.state === "used"
+                    ? "사용 완료"
+                    : detail.state === "expired"
+                      ? "사용 기한이 지났어요"
+                      : "매장 전용 쿠폰"}
+                </p>
               </div>
               <dl className="facts">
-                <div>
-                  <dt>최소 주문 금액</dt>
-                  <dd>{won(detail.minimum)}</dd>
-                </div>
-                <div>
-                  <dt>사용 기한</dt>
-                  <dd>{day(detail.expires)}까지</dd>
-                </div>
+                {detail.state !== "used" && (
+                  <>
+                    <div>
+                      <dt>최소 주문 금액</dt>
+                      <dd>{won(detail.minimum)}</dd>
+                    </div>
+                    <div>
+                      <dt>사용 기한</dt>
+                      <dd>{day(detail.expires)}까지</dd>
+                    </div>
+                  </>
+                )}
                 {detail.used_at && (
                   <div>
                     <dt>사용 일시</dt>
-                    <dd>{day(detail.used_at)}</dd>
+                    <dd>
+                      {day(detail.used_at)} {fmtTime(detail.used_at)}
+                    </dd>
                   </div>
                 )}
                 {detail.gross != null && (
-                  <div>
-                    <dt>할인 적용 금액</dt>
-                    <dd>{won(detail.gross - (detail.saved || 0))}</dd>
-                  </div>
+                  <>
+                    <div>
+                      <dt>주문 금액</dt>
+                      <dd>{won(detail.gross)}</dd>
+                    </div>
+                    <div>
+                      <dt>쿠폰 할인</dt>
+                      <dd>−{won(detail.saved || 0)}</dd>
+                    </div>
+                    <div className="total">
+                      <dt>할인 후 주문 금액</dt>
+                      <dd>{won(detail.gross - (detail.saved || 0))}</dd>
+                    </div>
+                  </>
                 )}
               </dl>
               {detail.state === "available" ? (
-                <Action busy={busy} onClick={getQr}>
+                <Action busy={busy} onClick={() => getQr(detail)}>
                   <ScanLine size={18} />
                   매장에서 QR 제시
                 </Action>

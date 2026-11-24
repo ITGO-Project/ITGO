@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { ArrowLeft, ChevronDown, MapPin, Store, X, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 export function Header({
@@ -58,16 +58,21 @@ export function Sheet({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const d = ref.current;
     d?.showModal();
     return () => d?.close();
   }, []);
+  useEffect(() => {
+    titleRef.current?.focus({ preventScroll: true });
+  }, [title]);
   return (
     <dialog
       ref={ref}
       className="sheet"
-      aria-label={title}
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -79,7 +84,9 @@ export function Sheet({
       <div className="sheet-inner">
         <div className="sheet-handle" />
         <div className="sheet-title">
-          <h2>{title}</h2>
+          <h2 ref={titleRef} id={titleId} tabIndex={-1}>
+            {title}
+          </h2>
           <button aria-label="닫기" className="icon" onClick={onClose}>
             <X size={20} />
           </button>
@@ -109,6 +116,7 @@ export function Action({
       className={"action" + (secondary ? " secondary" : "")}
       type={type}
       disabled={disabled || busy}
+      aria-busy={busy || undefined}
       onClick={onClick}
     >
       {busy && <LoaderCircle className="spin" size={17} />} {children}

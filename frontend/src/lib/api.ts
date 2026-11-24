@@ -98,8 +98,11 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     method: body === undefined ? "GET" : "POST",
     cache: "no-store",
     credentials: "same-origin",
-    headers: body === undefined ? {} : { "Content-Type": "application/json", "X-ITGO-Request": "1" },
+    headers:
+      body === undefined ? {} : { "Content-Type": "application/json", "X-ITGO-Request": "1" },
     body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch(() => {
+    throw new Error("연결을 확인한 뒤 다시 시도해 주세요.");
   });
   const text = await res.text();
   let data;
@@ -120,7 +123,7 @@ export function openTraveler() {
 export const won = (n: number) => new Intl.NumberFormat("ko-KR").format(n) + "원";
 export function travelTime(minutes: number) {
   const hours = Math.floor(minutes / 60);
-  return [hours && hours + "시간", minutes % 60 && minutes % 60 + "분"].filter(Boolean).join(" ");
+  return [hours && hours + "시간", minutes % 60 && (minutes % 60) + "분"].filter(Boolean).join(" ");
 }
 export const short = (s: string) => s.slice(0, 9) + "…" + s.slice(-6);
 export const fmtTime = (s: string) =>
@@ -132,7 +135,11 @@ export const fmtTime = (s: string) =>
     timeZone: "Asia/Seoul",
   });
 export const day = (s: string) =>
-  new Date(s).toLocaleDateString("ko-KR", { month: "short", day: "numeric", timeZone: "Asia/Seoul" });
+  new Date(s).toLocaleDateString("ko-KR", {
+    month: "short",
+    day: "numeric",
+    timeZone: "Asia/Seoul",
+  });
 export const reasons = [
   "사용 완료",
   "소유자 불일치",
