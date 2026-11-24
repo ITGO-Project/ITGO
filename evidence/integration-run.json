@@ -12,11 +12,14 @@
     "guest wallet",
     "merchant totals",
     "database+receipt log fields",
+    "same receipt for traveler and merchant",
+    "owner-scoped pass and coupon receipts",
+    "per-coupon outcomes and store-scoped growth orders",
     "durable recovery"
   ],
-  "order": "7142f807-8662-4d29-9cf2-87bdff521344",
-  "token": 35,
+  "order": "dde8993a-e940-48d7-878c-ac021d8d180c",
+  "token": 2,
   "chain": 31337,
-  "tx": "0xbf803a37f54547bdf84f9049891b400fa2db3d74b54c078a2d87d6a9e90b11e2",
-  "blocked": "0xaba429bc97b019c4cd88b79e3ca80f21463b85c8531846d702601d24ab25dfae"
+  "tx": "0x586d851b4d37189b476a44e5e6ce941819112e8481e5edadde2c77115bcd41de",
+  "blocked": "0x746f72394dd03e5bb6ceef40579357cbca38b3a0caa862219d90964baacf5f6d"
 }
