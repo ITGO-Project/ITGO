@@ -6,10 +6,11 @@ import ffmpeg from "@ffmpeg-installer/ffmpeg";
 
 const run = promisify(execFile);
 export const fps = 12;
-export const captureViewport = { width: 350, height: 665 };
-export const captureScale = 2.4;
-const width = 840, height = 1770;
+export const captureViewport = { width: 420, height: 885 };
+export const captureScale = 2;
+const width = captureViewport.width * captureScale;
 const appHeight = captureViewport.height * captureScale;
+const gutter = 32, captionHeight = 246;
 const captionFile = new URL("demo.ko.srt", import.meta.url);
 const circle = "m 32 0 b 50 0 64 14 64 32 b 64 50 50 64 32 64 b 14 64 0 50 0 32 b 0 14 14 0 32 0";
 
@@ -29,7 +30,7 @@ function captionEvents(srt) {
     previous = end;
     const words = lines.map((line) => line.replace(/[{}]/g, "\\$&")).join("\\N");
     return "Dialogue: 3," + timestamp(start) + "," + timestamp(end) +
-      ",Caption,,0,0,0,,{\\an5\\pos(420,1683)}" + words;
+      ",Caption,,0,0,0,,{\\an5\\pos(" + width / 2 + "," + (captionHeight / 2 - 10) + ")}" + words;
   });
   if (previous !== 55) throw Error("Subtitles must cover the complete 55-second film");
   return cues;
@@ -48,7 +49,18 @@ function touchEvents({ start, end, x, y }) {
   ];
 }
 
-async function writeOverlays(scratch) {
+function assTrack(height, style, events) {
+  return [
+    "[Script Info]", "ScriptType: v4.00+", "PlayResX: " + width, "PlayResY: " + height,
+    "WrapStyle: 2", "ScaledBorderAndShadow: yes", "",
+    "[V4+ Styles]",
+    "Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding",
+    style, "", "[Events]", "Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text",
+    ...events, "",
+  ].join("\n");
+}
+
+async function writeTracks(scratch) {
   const touches = JSON.parse(await readFile(path.join(scratch, "touches.json"), "utf8"));
   if (!touches.length) throw Error("The recording has no visible taps");
   const font = process.platform === "win32" ? "Malgun Gothic" : "Noto Sans CJK KR";
@@ -57,24 +69,20 @@ async function writeOverlays(scratch) {
     const fonts = path.join(process.env.WINDIR || "C:/Windows", "Fonts");
     await copyFile(path.join(fonts, "malgunbd.ttf"), path.join(scratch, "caption-fonts", "malgunbd.ttf"));
   }
-  const text = [
-    "[Script Info]", "ScriptType: v4.00+", "PlayResX: " + width, "PlayResY: " + height,
-    "WrapStyle: 2", "ScaledBorderAndShadow: yes", "",
-    "[V4+ Styles]",
-    "Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding",
-    "Style: Caption," + font + ",55,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1",
-    "Style: Touch," + font + ",24,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1", "",
-    "[Events]", "Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text",
-    ...touches.flatMap(touchEvents), ...captionEvents(await readFile(captionFile, "utf8")),
-  ];
-  await writeFile(path.join(scratch, "film.ass"), text.join("\n") + "\n");
+  const touchStyle = "Style: Touch," + font + ",24,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1";
+  const captionStyle = "Style: Caption," + font + ",54,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1";
+  const cues = captionEvents(await readFile(captionFile, "utf8"));
+  await writeFile(path.join(scratch, "touch.ass"), assTrack(appHeight, touchStyle, touches.flatMap(touchEvents)));
+  await writeFile(path.join(scratch, "captions.ass"), assTrack(captionHeight, captionStyle, cues));
 }
 
 export async function encode(scratch, evidence) {
   const frames = (await readdir(scratch)).filter((name) => /^frame-\d{4}\.jpg$/.test(name)).sort();
   if (frames.length !== fps * 55 || frames.some((name, i) => name !== "frame-" + String(i).padStart(4, "0") + ".jpg"))
     throw new Error("A frame is missing from the 55-second recording");
-  await writeOverlays(scratch);
+  await writeTracks(scratch);
+  const screen = path.join(evidence, "ITGO-phone-screen-55s.mp4");
+  const captions = path.join(evidence, "ITGO-caption-strip-55s.mp4");
   const main = path.join(evidence, "ITGO-55s.mp4");
   const ending = path.join(evidence, "ITGO-last-7s.mp4");
   const options = { cwd: scratch, maxBuffer: 4 * 1024 * 1024, windowsHide: true };
@@ -82,19 +90,23 @@ export async function encode(scratch, evidence) {
   const credits = "여행 사진: 부산광역시 (공공누리 제1유형), lumoplank (CC0 1.0), travel oriented (CC BY-SA 2.0). 크기 조정 및 WebP 변환. https://github.com/ITGO-Project/ITGO/blob/main/evidence/README.md#사진-크레디트";
   const video = ["-an", "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p",
     "-g", "24", "-keyint_min", "24", "-sc_threshold", "0", "-metadata", "comment=" + credits, "-movflags", "+faststart"];
-  // All captured pixels remain visible. The extra rows below the app are reserved for captions.
+  // Render each Figma layer on its own canvas. Only the touch track can draw on the app.
   await convert(["-framerate", String(fps), "-i", "frame-%04d.jpg", "-vf",
-    "setsar=1,fps=24,pad=" + width + ":" + height + ":0:0:0x18202C,ass=film.ass:fontsdir=caption-fonts",
-    "-t", "55", ...video, main]);
+    "setsar=1,fps=24,ass=touch.ass:fontsdir=caption-fonts", "-t", "55", ...video, screen]);
+  await convert(["-f", "lavfi", "-i", "color=c=0x182436:s=" + width + "x" + captionHeight + ":r=24:d=55",
+    "-vf", "ass=captions.ass:fontsdir=caption-fonts", "-t", "55", ...video, captions]);
+  await convert(["-i", screen, "-i", captions, "-filter_complex",
+    "[0:v]pad=iw:ih+" + gutter + ":0:0:0xE3E9F1[app];[app][1:v]vstack=inputs=2[full]",
+    "-map", "[full]", "-t", "55", ...video, main]);
   await convert(["-ss", "48", "-i", main, "-t", "7", ...video, ending]);
   for (const [second, file] of [[25, "poster.png"], [50, "screens/closing.png"]]) {
     await convert(["-ss", String(second), "-i", main, "-frames:v", "1", path.join(evidence, file)]);
   }
-  for (const [file, duration] of [[main, "55.00"], [ending, "07.00"]]) {
+  const fullHeight = appHeight + gutter + captionHeight;
+  for (const [file, height, duration] of [[screen, appHeight, "55.00"], [captions, captionHeight, "55.00"],
+      [main, fullHeight, "55.00"], [ending, fullHeight, "07.00"]]) {
     const { stderr } = await run(ffmpeg.path, ["-hide_banner", "-i", file, "-f", "null", "-"], options);
     if (!stderr.includes(width + "x" + height) || !stderr.includes("Duration: 00:00:" + duration))
       throw new Error("Unexpected movie dimensions or duration: " + path.basename(file));
   }
-  // The previously shared Figma download opens the same screen-only master.
-  await copyFile(main, path.join(evidence, "ITGO-phone-screen-55s.mp4"));
 }

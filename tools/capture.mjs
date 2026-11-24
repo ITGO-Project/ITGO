@@ -19,9 +19,8 @@ const browser = await chromium.launch(
   process.env.ITGO_BROWSER_CHANNEL ? { channel: process.env.ITGO_BROWSER_CHANNEL } : {},
 );
 const mobile = {
-  // Render slide stills at three times the 280 by 590 screen inside the deck's phones.
-  viewport: rehearsal ? { width: 420, height: 885 } : captureViewport,
-  deviceScaleFactor: rehearsal ? 2 : captureScale,
+  viewport: captureViewport,
+  deviceScaleFactor: captureScale,
   isMobile: true,
   hasTouch: true,
   locale: "ko-KR",
@@ -104,6 +103,10 @@ try {
   await btn(terminal, "쿠폰 QR 확인").waitFor();
   const before = Number.parseInt(await terminal.getByTestId("merchant-uses").innerText(), 10);
   if (!rehearsal) assert.equal(before, 0, "Record in a fresh studio checkout with no prior cafe uses.");
+  const passButton = await btn(tour, "이 코스의 패스 보기").boundingBox();
+  const navigation = await tour.getByRole("navigation", { name: "여행 메뉴" }).boundingBox();
+  assert.ok(passButton && navigation && passButton.y >= 0 && passButton.y + passButton.height <= navigation.y,
+    "The full pass button must be visible above the bottom navigation in the first shot");
   const start = performance.now(),
     at = async (seconds) => {
       if (!rehearsal) await sleep(Math.max(0, start + seconds * 1000 - performance.now()));
@@ -133,12 +136,6 @@ try {
       if (d?.reason === 5) reuse = d;
     }
   });
-  if (rehearsal) {
-    const passButton = await btn(tour, "이 코스의 패스 보기").boundingBox();
-    const navigation = await tour.getByRole("navigation", { name: "여행 메뉴" }).boundingBox();
-    assert.ok(passButton && navigation && passButton.y + passButton.height <= navigation.y,
-      "The course screenshot must show the pass button above the navigation");
-  }
   await shot(tour, "course");
   await at(0.8);
   await tap(btn(tour, "부산"));
