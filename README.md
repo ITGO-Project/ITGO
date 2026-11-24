@@ -2,7 +2,7 @@
 
 한 명의 여행자가 부산 코스를 고르고 무료 패스를 받습니다. 광안리 카페 B 직원이 쿠폰 QR을 읽어 6,000원 주문에 1,000원을 할인합니다. 같은 쿠폰을 새 주문에 쓰면 거절되며 가맹점에는 사용 1건과 할인 1,000원이 남습니다. 여행자, 가맹점, PostgreSQL과 로컬 EVM이 같은 결과를 보여 줍니다.
 
-[Figma 폰 화면에 넣는 55초 영상](evidence/ITGO-phone-screen-55s.mp4) · [폰 테두리 포함 55초](evidence/ITGO-55s.mp4) · [마지막 7초](evidence/ITGO-last-7s.mp4) · [주문 영수증과 검증 결과](evidence/README.md) · [사용성 검토](evidence/ux-review.md) · [발표용 화면](evidence/screens) · [공동 발표 페이지](https://www.figma.com/design/hNd9LFgiEHS3Sl3uqXfhtl/?node-id=426-2004)
+[55초 데모 · 터치 표시와 한국어 자막](evidence/ITGO-55s.mp4) · [마지막 7초](evidence/ITGO-last-7s.mp4) · [주문 영수증과 검증 결과](evidence/README.md) · [사용성 검토](evidence/ux-review.md) · [발표용 화면](evidence/screens) · [공동 발표 페이지](https://www.figma.com/design/hNd9LFgiEHS3Sl3uqXfhtl/?node-id=426-2004)
 
 ![광안리 카페의 같은 쿠폰을 쿠폰함에서 찾아 QR로 제시하고 사용 내역을 확인한 화면](evidence/coupon-preview.webp)
 
@@ -48,7 +48,7 @@ node capture.mjs --rehearsal
 
 컨트랙트 테스트는 캠페인 예산, 발급 및 사용 권한, 유효기간, 점포·최소 금액 조건, 원자적 발급, 중복·초과 사용, 기존 쿠폰과 금융 컨트랙트를 검사합니다. API 통합 검증은 두 세션과 실 DB·체인으로 동시 주문, 주문 재시도, 다른 가게의 접근, 최소 금액 미달, 중단된 주문의 복구, 영수증 필드를 확인합니다. 브라우저 리허설은 여행자에게 렌더링된 QR 픽셀을 가맹점 이미지 스캐너로 읽습니다.
 
-검증과 리허설은 실제 로컬 원장에 주문을 남깁니다. 발표 영상에 **정확히 사용 1건**을 담으려면 위 검증용 인스턴스를 종료하고 새 폴더에 같은 버전을 체크아웃해 시작하세요. 새 폴더에서 `tools` 의존성과 Chromium을 준비한 뒤 `npm.cmd run studio`를 실행합니다. 여행자와 가맹점의 실제 모바일 화면을 번갈아 녹화합니다. 같은 촬영에서 Figma 화면용과 폰 테두리 포함 MP4를 만들고, QR과 주문 캡처, PostgreSQL 행, 원본 EVM 영수증을 `evidence/`에 저장합니다.
+검증과 리허설은 실제 로컬 원장에 주문을 남깁니다. 발표 영상에 **정확히 사용 1건**을 담으려면 위 검증용 인스턴스를 종료하고 새 폴더에 같은 버전을 체크아웃해 시작하세요. 새 폴더에서 `tools` 의존성과 Chromium을 준비한 뒤 `npm.cmd run studio`를 실행합니다. 여행자와 카페 직원이 실제 앱에서 누른 위치에 터치 표시가 나타납니다. 하단의 [한국어 자막](tools/demo.ko.srt)은 앱 버튼과 QR 아래에 들어갑니다. 영상, QR과 주문 캡처, PostgreSQL 행, 원본 EVM 영수증은 `evidence/`에 저장합니다.
 
 | 영상 | 이용자가 보는 장면 | 확인할 값 |
 | --- | --- | --- |

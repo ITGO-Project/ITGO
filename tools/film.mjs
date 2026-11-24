@@ -1,78 +1,100 @@
 import path from "node:path";
 import { execFile } from "node:child_process";
-import { readdir } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import ffmpeg from "@ffmpeg-installer/ffmpeg";
 
 const run = promisify(execFile);
 export const fps = 12;
-// Figma 06-1: a 280 × 590 display, with 34 px reserved for the device status bar.
-// 350 × 695 at 2.4× captures the remaining 280 × 556 at exactly 3×.
-export const captureViewport = { width: 350, height: 695 };
+export const captureViewport = { width: 350, height: 665 };
+export const captureScale = 2.4;
+const width = 840, height = 1770;
+const appHeight = captureViewport.height * captureScale;
+const captionFile = new URL("demo.ko.srt", import.meta.url);
+const circle = "m 32 0 b 50 0 64 14 64 32 b 64 50 50 64 32 64 b 14 64 0 50 0 32 b 0 14 14 0 32 0";
 
-async function renderChrome(browser, scratch) {
-  const statusBar = `<rect width="280" height="34" fill="white"/>
-    <text x="26" y="25" font-family="Arial,sans-serif" font-size="13" font-weight="700">9:41</text>
-    <rect x="100" y="10" width="80" height="22" rx="11"/>`;
-  const bezel = `<defs><mask id="window">
-      <rect width="300" height="610" fill="white"/>
-      <rect x="10" y="10" width="280" height="590" rx="40" fill="black"/>
-    </mask></defs>
-    <g mask="url(#window)">
-      <rect width="300" height="610" fill="#f4f4f4"/>
-      <rect width="300" height="610" rx="50" fill="black"/>
-    </g>`;
-  for (const [filename, width, height, artwork] of [
-    ["status.png", 280, 34, statusBar],
-    ["bezel.png", 300, 610, bezel],
-  ]) {
-    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 3 });
-    try {
-      await page.setContent(`<style>*{margin:0}svg{display:block}</style>
-        <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"
-          viewBox="0 0 ${width} ${height}">${artwork}</svg>`);
-      await page.screenshot({ path: path.join(scratch, filename), omitBackground: true });
-    } finally {
-      await page.close();
-    }
-  }
+function timestamp(seconds) {
+  const t = Math.round(seconds * 100);
+  return "0:00:" + String(Math.floor(t / 100)).padStart(2, "0") + "." + String(t % 100).padStart(2, "0");
 }
 
-export async function encode(browser, scratch, evidence) {
+function captionEvents(srt) {
+  let previous = 0;
+  const cues = srt.trim().replace(/\r/g, "").split(/\n\s*\n/).map((block) => {
+    const [, range, ...lines] = block.split("\n");
+    const times = range.match(/^00:00:(\d{2},\d{3}) --> 00:00:(\d{2},\d{3})$/);
+    if (!times || !lines.length || lines.length > 2) throw Error("Invalid demo subtitle: " + range);
+    const [start, end] = times.slice(1).map((s) => Number(s.replace(",", ".")));
+    if (start !== previous || start >= end) throw Error("Subtitle timing gap or overlap at " + range);
+    previous = end;
+    const words = lines.map((line) => line.replace(/[{}]/g, "\\$&")).join("\\N");
+    return "Dialogue: 3," + timestamp(start) + "," + timestamp(end) +
+      ",Caption,,0,0,0,,{\\an5\\pos(420,1683)}" + words;
+  });
+  if (previous !== 55) throw Error("Subtitles must cover the complete 55-second film");
+  return cues;
+}
+
+function touchEvents({ start, end, x, y }) {
+  const position = "\\pos(" + Math.round(x * captureScale) + "," + Math.round(y * captureScale) + ")";
+  const tags = "\\an5" + position + "\\clip(0,0," + width + "," + appHeight + ")\\p1\\shad0";
+  const timing = timestamp(start) + "," + timestamp(end) + ",Touch,,0,0,0,,";
+  const duration = Math.round((end - start) * 1000);
+  const grow = "\\fscx76\\fscy76\\t(0," + duration + ",\\fscx172\\fscy172)\\fad(18,165)";
+  return [
+    "Dialogue: 0," + timing + "{" + tags + grow + "\\bord7\\1a&HFF&\\3c&HFFFFFF&}" + circle,
+    "Dialogue: 1," + timing + "{" + tags + grow + "\\bord3\\1a&HFF&\\3c&HF07328&}" + circle,
+    "Dialogue: 2," + timing + "{" + tags + "\\fscx21\\fscy21\\bord2\\1c&HFFFFFF&\\3c&HBE621E&\\fad(18,170)}" + circle,
+  ];
+}
+
+async function writeOverlays(scratch) {
+  const touches = JSON.parse(await readFile(path.join(scratch, "touches.json"), "utf8"));
+  if (!touches.length) throw Error("The recording has no visible taps");
+  const font = process.platform === "win32" ? "Malgun Gothic" : "Noto Sans CJK KR";
+  await mkdir(path.join(scratch, "caption-fonts"), { recursive: true });
+  if (process.platform === "win32") {
+    const fonts = path.join(process.env.WINDIR || "C:/Windows", "Fonts");
+    await copyFile(path.join(fonts, "malgunbd.ttf"), path.join(scratch, "caption-fonts", "malgunbd.ttf"));
+  }
+  const text = [
+    "[Script Info]", "ScriptType: v4.00+", "PlayResX: " + width, "PlayResY: " + height,
+    "WrapStyle: 2", "ScaledBorderAndShadow: yes", "",
+    "[V4+ Styles]",
+    "Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding",
+    "Style: Caption," + font + ",55,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1",
+    "Style: Touch," + font + ",24,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1", "",
+    "[Events]", "Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text",
+    ...touches.flatMap(touchEvents), ...captionEvents(await readFile(captionFile, "utf8")),
+  ];
+  await writeFile(path.join(scratch, "film.ass"), text.join("\n") + "\n");
+}
+
+export async function encode(scratch, evidence) {
   const frames = (await readdir(scratch)).filter((name) => /^frame-\d{4}\.jpg$/.test(name)).sort();
   if (frames.length !== fps * 55 || frames.some((name, i) => name !== "frame-" + String(i).padStart(4, "0") + ".jpg"))
     throw new Error("A frame is missing from the 55-second recording");
-  await renderChrome(browser, scratch);
+  await writeOverlays(scratch);
   const main = path.join(evidence, "ITGO-55s.mp4");
-  const clean = path.join(evidence, "ITGO-phone-screen-55s.mp4");
   const ending = path.join(evidence, "ITGO-last-7s.mp4");
   const options = { cwd: scratch, maxBuffer: 4 * 1024 * 1024, windowsHide: true };
   const convert = (args) => run(ffmpeg.path, ["-y", "-hide_banner", "-loglevel", "error", ...args], options);
   const credits = "여행 사진: 부산광역시 (공공누리 제1유형), lumoplank (CC0 1.0), travel oriented (CC BY-SA 2.0). 크기 조정 및 WebP 변환. https://github.com/ITGO-Project/ITGO/blob/main/evidence/README.md#사진-크레디트";
   const video = ["-an", "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p",
     "-g", "24", "-keyint_min", "24", "-sc_threshold", "0", "-metadata", "comment=" + credits, "-movflags", "+faststart"];
-  const still = (name) => ["-loop", "1", "-framerate", String(fps), "-i", name];
-  // The same captured pixels drive both exports. Only the standalone edition masks the corners
-  // and adds the bezel. The clean edition inherits its rounded corners from the Figma frame.
-  await convert([
-    "-framerate", String(fps), "-i", "frame-%04d.jpg", ...still("status.png"), ...still("bezel.png"),
-    "-filter_complex", [
-      "[0:v]setsar=1,format=yuv420p[app]",
-      "[1:v]format=yuv420p[status]",
-      "[status][app]vstack=inputs=2,fps=24,split[clean][inner]",
-      "[inner]pad=900:1830:30:30:black[base]",
-      "[base][2:v]overlay=0:0:shortest=1,format=yuv420p[phone]",
-    ].join(";"),
-    "-map", "[clean]", "-t", "55", ...video, clean,
-    "-map", "[phone]", "-t", "55", ...video, main,
-  ]);
+  // All captured pixels remain visible. The extra rows below the app are reserved for captions.
+  await convert(["-framerate", String(fps), "-i", "frame-%04d.jpg", "-vf",
+    "setsar=1,fps=24,pad=" + width + ":" + height + ":0:0:0x18202C,ass=film.ass:fontsdir=caption-fonts",
+    "-t", "55", ...video, main]);
   await convert(["-ss", "48", "-i", main, "-t", "7", ...video, ending]);
   for (const [second, file] of [[25, "poster.png"], [50, "screens/closing.png"]]) {
     await convert(["-ss", String(second), "-i", main, "-frames:v", "1", path.join(evidence, file)]);
   }
-  for (const [file, size, duration] of [[clean, "840x1770", "55.00"], [main, "900x1830", "55.00"], [ending, "900x1830", "07.00"]]) {
+  for (const [file, duration] of [[main, "55.00"], [ending, "07.00"]]) {
     const { stderr } = await run(ffmpeg.path, ["-hide_banner", "-i", file, "-f", "null", "-"], options);
-    if (!stderr.includes(size) || !stderr.includes("Duration: 00:00:" + duration))
+    if (!stderr.includes(width + "x" + height) || !stderr.includes("Duration: 00:00:" + duration))
       throw new Error("Unexpected movie dimensions or duration: " + path.basename(file));
   }
+  // The previously shared Figma download opens the same screen-only master.
+  await copyFile(main, path.join(evidence, "ITGO-phone-screen-55s.mp4"));
 }

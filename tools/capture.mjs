@@ -4,7 +4,7 @@ import path from "node:path";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import pg from "pg";
-import { fps, captureViewport, encode } from "./film.mjs";
+import { fps, captureViewport, captureScale, encode } from "./film.mjs";
 import { checkCouponUx } from "./check-coupon-ux.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url)),
   runtime = path.join(root, ".itgo");
@@ -20,7 +20,7 @@ const browser = await chromium.launch(
 );
 const mobile = {
   viewport: rehearsal ? { width: 390, height: 822 } : captureViewport,
-  deviceScaleFactor: rehearsal ? 1 : 2.4,
+  deviceScaleFactor: rehearsal ? 1 : captureScale,
   isMobile: true,
   hasTouch: true,
   locale: "ko-KR",
@@ -48,9 +48,53 @@ async function shot(p, name) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let foreground = tour,
-  closingPage,
+  closingReady = false,
   recording = true,
   frames;
+const touches = [], samples = [];
+const touchscreens = new Map();
+let recordedPresses = 0;
+if (!rehearsal) {
+  for (const [page, actor] of [[tour, "traveler"], [terminal, "merchant"]]) {
+    touchscreens.set(page, await page.context().newCDPSession(page));
+    await page.exposeBinding("recordFilmTouch", (_, tap) => {
+      if (recording && foreground === page) touches.push({ ...tap, actor });
+    });
+    await page.addInitScript(() => {
+      addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = "* { -webkit-tap-highlight-color: transparent !important; }";
+        document.head.appendChild(style);
+      }, { once: true });
+    });
+  }
+}
+async function tap(target) {
+  if (rehearsal) return target.tap();
+  await target.tap({ trial: true });
+  const point = await target.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const x = (Math.max(0, rect.left) + Math.min(innerWidth, rect.right)) / 2;
+    const y = (Math.max(0, rect.top) + Math.min(innerHeight, rect.bottom)) / 2;
+    if (!element.contains(document.elementFromPoint(x, y))) throw Error("The tap target is covered");
+    // Only record the actual press, after Playwright has scrolled and checked the target.
+    addEventListener("pointerdown", (event) => {
+      if (event.isTrusted && event.pointerType === "touch") {
+        void window.recordFilmTouch({ x: event.clientX, y: event.clientY, time: performance.timeOrigin + event.timeStamp });
+      }
+    }, { capture: true, once: true });
+    return { x, y };
+  });
+  const screen = touchscreens.get(target.page());
+  // A short press leaves time to see the target before the app handles the release.
+  await screen.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  recordedPresses++;
+  try {
+    await sleep(240);
+  } finally {
+    await screen.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+}
 try {
   await Promise.all([tour.goto(base), terminal.goto(base + "/merchant")]);
   await btn(tour, "이 코스의 패스 보기").waitFor();
@@ -59,7 +103,6 @@ try {
   await btn(terminal, "쿠폰 QR 확인").waitFor();
   const before = Number.parseInt(await terminal.getByTestId("merchant-uses").innerText(), 10);
   if (!rehearsal) assert.equal(before, 0, "Record in a fresh studio checkout with no prior cafe uses.");
-  await btn(terminal, "쿠폰 QR 확인").click();
   const start = performance.now(),
     at = async (seconds) => {
       if (!rehearsal) await sleep(Math.max(0, start + seconds * 1000 - performance.now()));
@@ -69,8 +112,9 @@ try {
       for (let i = 0; i < 55 * fps && recording; i++) {
         await at(i / fps);
         if (!recording) break;
-        const visiblePage = i >= 48 * fps ? closingPage : foreground;
-        assert.ok(visiblePage, "The final coupon history must be ready before the 48-second cut");
+        if (i >= 48 * fps) assert.ok(closingReady, "The final coupon history must be ready by 48 seconds");
+        const visiblePage = foreground;
+        samples.push({ time: Date.now(), actor: visiblePage === tour ? "traveler" : "merchant" });
         await visiblePage.screenshot({
           type: "jpeg",
           quality: 91,
@@ -90,24 +134,24 @@ try {
   });
   await shot(tour, "course");
   await at(0.8);
-  await btn(tour, "부산").click();
+  await tap(btn(tour, "부산"));
   await at(2.1);
-  await btn(tour, "부산 코스 보기").click();
+  await tap(btn(tour, "부산 코스 보기"));
   await at(3.1);
-  await tour.getByRole("button", { name: /부산 동부 해안 코스 가게/ }).click();
+  await tap(tour.getByRole("button", { name: /부산 동부 해안 코스 가게/ }));
   await at(4.9);
-  await btn(tour, "이 코스의 패스 보기").click();
+  await tap(btn(tour, "이 코스의 패스 보기"));
   await btn(tour, "무료 패스 받기").waitFor();
   await shot(tour, "pass");
   await at(6.2);
-  await tour.getByRole("button", { name: /^유료 패스/ }).click();
+  await tap(tour.getByRole("button", { name: /^유료 패스/ }));
   await tour.getByText("혜택과 가격을 준비하고 있어요.").waitFor();
   assert.equal(await tour.locator(".stops .stop").count(), 0);
   await shot(tour, "paid-preview");
   await at(8.0);
-  await btn(tour, "무료 패스").click();
+  await tap(btn(tour, "무료 패스"));
   await at(9.2);
-  await btn(tour, "무료 패스 받기").click();
+  await tap(btn(tour, "무료 패스 받기"));
   await tour.getByRole("heading", { name: "내 패스", exact: true }).waitFor();
   const cafeCoupon = btn(tour, "광안리 카페 B QR 보기");
   await cafeCoupon.waitFor();
@@ -115,36 +159,38 @@ try {
   const serials = await tour.locator(".coupon-list .coupon-identity small").allTextContents();
   assert.equal(new Set(serials).size, 3);
   const passId = await btn(tour, "광안리 카페 B 쿠폰 상세").locator(".coupon-identity small").innerText();
-  const benefitPage = await tourContext.newPage();
-  await benefitPage.goto(tour.url());
-  await btn(benefitPage, "광안리 카페 B 쿠폰 상세").click();
-  const availableTicket = benefitPage.getByRole("dialog", { name: "쿠폰 상세" }).locator(".detail-ticket");
+  await at(10.65);
+  await tap(btn(tour, "광안리 카페 B 쿠폰 상세"));
+  const availableTicket = tour.getByRole("dialog", { name: "쿠폰 상세" }).locator(".detail-ticket");
   await availableTicket.waitFor();
   const ticketBlue = await availableTicket.evaluate((el) => getComputedStyle(el).backgroundColor);
   assert.equal(await availableTicket.locator(".coupon-identity small").innerText(), passId);
-  await shot(benefitPage, "benefit");
-  await at(10.5);
-  foreground = benefitPage;
-  await at(12.1);
-  foreground = tour;
-  await cafeCoupon.click();
+  await shot(tour, "benefit");
+  await at(12.55);
+  await tap(btn(tour, "매장에서 QR 제시"));
   const qr = tour.locator(".qr-panel svg");
   await qr.waitFor();
   assert.equal(await tour.locator(".detail-ticket.presenting .coupon-identity small").innerText(), passId);
   const qrImage = await qr.screenshot();
   await shot(tour, "qr");
-  await at(17.0);
+  await at(17.2);
   foreground = terminal;
-  await at(18.5);
-  await terminal
-    .getByLabel("쿠폰 QR 이미지 선택")
-    .setInputFiles({ name: "presented-coupon.png", mimeType: "image/png", buffer: qrImage });
+  await at(17.65);
+  await tap(btn(terminal, "쿠폰 QR 확인"));
+  await at(18.85);
+  const [picker] = await Promise.all([
+    terminal.waitForEvent("filechooser"),
+    tap(btn(terminal, "QR 이미지")),
+  ]);
+  await picker.setFiles({ name: "presented-coupon.png", mimeType: "image/png", buffer: qrImage });
   await terminal.getByText("쿠폰 코드를 읽었어요").waitFor();
   await at(20.5);
-  await terminal.getByLabel("할인 전 주문 금액", { exact: true }).fill("6000");
+  const amount = terminal.getByLabel("할인 전 주문 금액", { exact: true });
+  await tap(amount);
+  await amount.pressSequentially("6000", { delay: rehearsal ? 0 : 80 });
   await shot(terminal, "counter");
   await at(22.3);
-  await btn(terminal, "쿠폰 사용 확정").click();
+  await tap(btn(terminal, "쿠폰 사용 확정"));
   await terminal.getByRole("heading", { name: "쿠폰 사용 완료", exact: true }).waitFor();
   await shot(terminal, "accepted");
   await tour.getByRole("heading", { name: "사용 내역", exact: true }).waitFor();
@@ -158,19 +204,21 @@ try {
   await at(24.5);
   foreground = tour;
   await at(25.3);
-  await tour.getByText("이 쿠폰의 사용 기록 보기", { exact: true }).click();
+  await tap(tour.getByText("이 쿠폰의 사용 기록 보기", { exact: true }));
   await tour.getByText("매장 주문과 블록체인 기록이 일치해요", { exact: true }).waitFor();
   await shot(tour, "traveler-receipt");
-  await at(28.0);
+  await at(28.5);
   foreground = terminal;
-  await terminal.getByText("같은 주문이나 쿠폰 다시 확인", {exact: true}).click();
-  await btn(terminal, "같은 쿠폰으로 새 주문").click();
-  await at(30.7);
-  await btn(terminal, "쿠폰 사용 확정").click();
+  await at(28.95);
+  await tap(terminal.getByText("같은 주문이나 쿠폰 다시 확인", {exact: true}));
+  await at(30.05);
+  await tap(btn(terminal, "같은 쿠폰으로 새 주문"));
+  await at(31.5);
+  await tap(btn(terminal, "쿠폰 사용 확정"));
   await terminal.getByRole("heading", { name: "이미 사용한 쿠폰이에요" }).waitFor();
   await shot(terminal, "rejected");
   await at(37.1);
-  await btn(terminal, "매장 이용 기록 보기").click();
+  await tap(btn(terminal, "매장 이용 기록 보기"));
   assert.equal(
     Number.parseInt(await terminal.getByTestId("merchant-uses").innerText(), 10),
     before + 1,
@@ -182,21 +230,40 @@ try {
   await btn(tour, "여행 기록").click();
   await tour.getByRole("heading", { name: "방문한 가게" }).waitFor();
   await shot(tour, "report");
-  const comparison = await terminalContext.newPage();
-  await comparison.goto(base + "/merchant");
-  await comparison.getByRole("button", { name: /쿠폰 사용 완료 .*1,000원 할인/ }).first().click();
-  const history = comparison.getByRole("region", { name: "같은 쿠폰의 사용 기록" });
+  await at(41.95);
+  await tap(accepted);
+  const history = terminal.getByRole("region", { name: "같은 쿠폰의 사용 기록" });
   await history.getByText("첫 사용 주문", { exact: true }).waitFor();
   await history.getByText("재사용 거절", { exact: true }).waitFor();
   assert.equal(await history.locator(".history-order").count(), 2);
   assert.equal(await history.locator(".history-total strong").innerText(), (before + 1) + "건");
+  const ledger = terminal.getByText("블록체인 기록 보기", { exact: true });
+  await at(43.75);
+  await tap(ledger);
+  await terminal.getByText("블록 번호", { exact: true }).scrollIntoViewIfNeeded();
+  await at(46.65);
+  await tap(ledger);
+  await terminal.getByRole("heading", { name: "1,000원 할인을 적용했어요" }).scrollIntoViewIfNeeded();
   const historyBox = await history.boundingBox();
   assert.ok(historyBox.y >= 0 && historyBox.y + historyBox.height <= mobile.viewport.height, "All outcomes must fit in the closing mobile frame");
-  await shot(comparison, "proof");
-  closingPage = comparison;
+  await shot(terminal, "proof");
+  closingReady = true;
   await at(55);
   if (frames) await frames;
-  await benefitPage.close();
+  recording = false;
+  if (!rehearsal) {
+    assert.equal(touches.length, recordedPresses, "Each visible press has one touch marker");
+    // Match touch-downs to the actual frame capture times. A ripple stops when the film cuts to the other role.
+    const timeline = touches.map(({ time, x, y, actor }) => {
+      const frame = samples.findIndex(sample => sample.actor === actor && sample.time >= time);
+      assert.ok(frame >= 0 && samples[frame].time - time < 250, "A tap missed its visible screen");
+      let last = frame;
+      while (last < frame + 4 && samples[last + 1]?.actor === actor) last++;
+      return { actor, x, y, frame, start: frame / fps, end: (last + 1) / fps };
+    });
+    assert.ok(timeline.some(t => t.actor === "traveler") && timeline.some(t => t.actor === "merchant"));
+    await writeFile(path.join(scratch, "touches.json"), JSON.stringify(timeline, null, 2));
+  }
   assert.deepEqual(failures, []);
   assert.ok(first?.tx && reuse?.tx);
   assert.equal(first.token, reuse.token);
@@ -216,12 +283,11 @@ try {
   for (const field of ["token", "tx", "block_hash", "block_no", "log_index", "discount"]) {
     assert.equal(travelerReceipt.receipt[field], proof.receipt[field], field);
   }
-  const headerBefore = comparison.getByRole("heading", { name: "1,000원 할인을 적용했어요", exact: true });
+  const headerBefore = terminal.getByRole("heading", { name: "1,000원 할인을 적용했어요", exact: true });
   await history.getByRole("button", { name: /재사용 거절/ }).click();
-  await comparison.getByRole("heading", { name: "이미 쓴 쿠폰이라 할인을 적용하지 않았어요" }).waitFor();
+  await terminal.getByRole("heading", { name: "이미 쓴 쿠폰이라 할인을 적용하지 않았어요" }).waitFor();
   await history.getByRole("button", { name: /첫 사용 주문/ }).click();
   await headerBefore.waitFor();
-  await comparison.close();
   const db = new pg.Client({
     host: "127.0.0.1",
     port: Number(process.env.ITGO_TEST_DB_PORT || 55448),
@@ -326,7 +392,7 @@ try {
   assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await desktop.close();
   if (rehearsal) await checkCouponUx(browser, terminalContext, base);
-  else await encode(browser, scratch, out);
+  else await encode(scratch, out);
   console.log(
     JSON.stringify({
       status: "PASS",
