@@ -1,0 +1,22 @@
+{
+  "check": "PASS",
+  "coverage": [
+    "course+free pass",
+    "concurrent pass issue",
+    "traveler ownership",
+    "merchant scope",
+    "minimum spend",
+    "exact retry",
+    "distinct-order reuse",
+    "concurrent reuse",
+    "guest wallet",
+    "merchant totals",
+    "database+receipt log fields",
+    "durable recovery"
+  ],
+  "order": "7142f807-8662-4d29-9cf2-87bdff521344",
+  "token": 35,
+  "chain": 31337,
+  "tx": "0xbf803a37f54547bdf84f9049891b400fa2db3d74b54c078a2d87d6a9e90b11e2",
+  "blocked": "0xaba429bc97b019c4cd88b79e3ca80f21463b85c8531846d702601d24ab25dfae"
+}
