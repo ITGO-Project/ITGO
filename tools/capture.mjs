@@ -4,7 +4,7 @@ import path from "node:path";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import pg from "pg";
-import { fps, backgrounds, encode } from "./film.mjs";
+import { fps, captureViewport, encode } from "./film.mjs";
 import { checkCouponUx } from "./check-coupon-ux.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url)),
   runtime = path.join(root, ".itgo");
@@ -19,8 +19,8 @@ const browser = await chromium.launch(
   process.env.ITGO_BROWSER_CHANNEL ? { channel: process.env.ITGO_BROWSER_CHANNEL } : {},
 );
 const mobile = {
-  viewport: { width: 390, height: 822 },
-  deviceScaleFactor: 1,
+  viewport: rehearsal ? { width: 390, height: 822 } : captureViewport,
+  deviceScaleFactor: rehearsal ? 1 : 2.4,
   isMobile: true,
   hasTouch: true,
   locale: "ko-KR",
@@ -44,7 +44,7 @@ async function shot(p, name) {
     await Promise.all(visible.map((image) => image.decode()));
   });
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name);
-  await p.screenshot({ path: path.join(screens, name + ".png"), animations: "disabled" });
+  await p.screenshot({ path: path.join(screens, name + ".png"), animations: "disabled", scale: "css" });
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let foreground = tour,
@@ -326,10 +326,7 @@ try {
   assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await desktop.close();
   if (rehearsal) await checkCouponUx(browser, terminalContext, base);
-  else {
-    await backgrounds(browser, scratch, root, proof);
-    await encode(scratch, out);
-  }
+  else await encode(browser, scratch, out);
   console.log(
     JSON.stringify({
       status: "PASS",
