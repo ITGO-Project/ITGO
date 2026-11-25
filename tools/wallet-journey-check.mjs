@@ -122,9 +122,29 @@ export async function verifyWalletJourney({
       activity.verified && activity.tx === first.tx && activity.anchor?.destination_chain === 31338
     );
     await publishActivity(db, metrics);
+    // A mined but failed subscription must not permanently disable the traveler's next attempt.
+    assert.equal((await post("/growth/participation")).status(), 200);
+    let failed;
+    await p.send("evm_setAutomine", [false]);
+    try {
+      failed = await signer.sendTransaction({
+        to: investment.gateway,
+        data: id("participate()").slice(0, 10),
+        gasLimit: 25000,
+      });
+      await p.send("evm_mine", []);
+    } finally {
+      await p.send("evm_setAutomine", [true]);
+    }
+    assert.equal((await p.getTransactionReceipt(failed.hash)).status, 0);
+    assert.equal((await post("/growth/participation/receipt", { tx: failed.hash })).status(), 200);
+    const recovery = await (await post("/growth/sync")).json();
+    assert.equal(recovery.failed_participation_tx, failed.hash);
+    assert(!recovery.participation_tx && recovery.reward.length === 0);
     await page.getByRole("button", { name: "여행 기록", exact: true }).click();
     await page.getByRole("button", { name: "광안리 카페의 성장 계획" }).click();
     await page.getByText("지정 발급자 증명 확인", { exact: true }).waitFor();
+    await page.getByText("이전 참여 거래가 실패했어요.", { exact: false }).waitFor();
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "테스트 투자 참여", exact: true }).click();
     await page.getByRole("button", { name: /재방문 쿠폰 #/ }).waitFor({ timeout: 45000 });
@@ -133,8 +153,12 @@ export async function verifyWalletJourney({
     const reward = wallet.tickets.find((t) => t.course === 31);
     assert(reward && reward.shop === 2 && reward.token !== ticket.token);
     const checks = await Promise.all([post("/growth/sync"), post("/growth/sync")]);
-    for (const response of checks)
-      assert.equal((await response.json()).reward[0].token, reward.token);
+    for (const response of checks) {
+      const award = (await response.json()).reward[0];
+      assert.equal(award.token, reward.token);
+      assert.equal(award.source_chain, 31338);
+      assert.equal((await p.getBlock(award.source_block)).hash, award.source_hash);
+    }
     const revisit = await redeem(reward.token);
     clearing = await connectClearing({
       rpc: rpcUrl,

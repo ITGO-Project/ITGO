@@ -27,7 +27,8 @@ type Holding = {
   benefit_open: boolean;
   attestation_uid: string;
   participation_tx?: string;
-  reward: { token: number; tx: string }[];
+  failed_participation_tx?: string;
+  reward: { token: number; tx: string; source_chain: number; source_block: number; source_hash: string }[];
 };
 type Activity = {
   uses: number;
@@ -152,6 +153,8 @@ export function GrowthCard({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [pending, setPending] = useState("");
+  const submittedTx = (pending !== holding?.failed_participation_tx && pending) || holding?.participation_tx;
+  const receiptTx = submittedTx || holding?.failed_participation_tx;
   useEffect(() => {
     setHolding(null);
     setConsent(false);
@@ -170,14 +173,18 @@ export function GrowthCard({
   useEffect(() => {
     if (!open || !address) return;
     let live = true;
+    let inspecting = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function inspect() {
+      if (!live || inspecting) return;
+      inspecting = true;
+      clearTimeout(timer);
       try {
         const v = await api<Holding>("/growth/sync", {});
         if (live) {
           setHolding(v);
           setError("");
-          if (v.reward.length) {
+          if (v.reward.length || (pending && pending === v.failed_participation_tx)) {
             setPending("");
           } else if (pending || v.participation_tx) timer = setTimeout(() => void inspect(), 4000);
         }
@@ -186,11 +193,18 @@ export function GrowthCard({
           setError(describe(e));
           timer = setTimeout(() => void inspect(), 8000);
         }
+      } finally {
+        inspecting = false;
       }
     }
+    const onReturn = () => {
+      if (document.visibilityState === "visible") void inspect();
+    };
+    document.addEventListener("visibilitychange", onReturn);
     void inspect();
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", onReturn);
       if (timer) clearTimeout(timer);
     };
   }, [open, address, pending]);
@@ -288,11 +302,11 @@ export function GrowthCard({
                   <span>내 테스트 투자 권리</span>
                   <strong>{holding.quantity}단위</strong>
                 </div>
-                {holding.chain === 91342 && (pending || holding.participation_tx) && (
+                {holding.chain === 91342 && receiptTx && (
                   <a
                     className="text-button"
                     href={
-                      "https://sepolia-explorer.giwa.io/tx/" + (pending || holding.participation_tx)
+                      "https://sepolia-explorer.giwa.io/tx/" + receiptTx
                     }
                     target="_blank"
                     rel="noreferrer"
@@ -300,7 +314,10 @@ export function GrowthCard({
                     내 투자 참여 거래 보기 ↗
                   </a>
                 )}
-                {(pending || holding.participation_tx) && !holding.reward.length && (
+                {holding.failed_participation_tx && !submittedTx && !holding.reward.length && (
+                  <Notice>이전 참여 거래가 실패했어요. 거래 내역을 확인하고 다시 참여할 수 있어요.</Notice>
+                )}
+                {submittedTx && !holding.reward.length && (
                   <p>
                     지갑에서 요청을 보냈어요. 확정된 권리를 확인하면 재방문 쿠폰이 들어와요. 이
                     화면을 닫아도 괜찮아요.
@@ -346,14 +363,13 @@ export function GrowthCard({
                     (!consent ||
                       !holding?.eligible ||
                       !holding.can_join ||
-                      !!pending ||
-                      !!holding.participation_tx)
+                      !!submittedTx)
                   }
                   onClick={() => void join()}
                 >
                   {!address
                     ? "지갑으로 참여 조건 확인"
-                    : pending || holding?.participation_tx
+                    : submittedTx
                       ? "투자 권리 발행 확인 중"
                       : holding && !holding.can_join
                         ? holding.benefit_open
@@ -362,6 +378,14 @@ export function GrowthCard({
                         : "테스트 투자 참여"}
                 </Action>
               </>
+            )}
+            {holding?.reward[0]?.source_chain === 91342 && (
+              <details className="journey-proof">
+                <summary>재방문 쿠폰 발급 근거</summary>
+                <p>이 지갑의 Dojang 증명과 투자 권리를 확인한 시점이에요.</p>
+                <a href={"https://sepolia-explorer.giwa.io/block/" + holding.reward[0].source_hash}
+                  target="_blank" rel="noreferrer">GIWA 블록 {holding.reward[0].source_block.toLocaleString("ko-KR")} ↗</a>
+              </details>
             )}
             <details className="journey-proof">
               <summary>매출 분배는 어떻게 확인하나요?</summary>

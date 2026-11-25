@@ -21,8 +21,8 @@
   "participation": "0x9dcdea031255b17a8c053c95a95acb162a52210024d25b16572a8dec9557248a",
   "rights": {
     "block": 42235491,
-    "proofBlock": 42236271,
-    "proofHash": "0xdafed0e14c9661e80654fe841c6f58cb095fc06ca490268c3b80385787f00a02",
+    "proofBlock": 42235547,
+    "proofHash": "0x4a6e5f044bc28c9fba43a0042afa6af835939232241b697ec47368fbfcf1eaee",
     "quantity": "1",
     "contract": "0xbA39D6377c077d7589eeDb181faD1d72632fF54B"
   },

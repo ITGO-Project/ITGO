@@ -71,6 +71,12 @@ class GiwaNetwork {
   }
 
   private JsonNode rpc(String method, Object... params) {
+    var value = lookup(method, params);
+    if (value == null || value.isNull()) throw unavailable();
+    return value;
+  }
+
+  private JsonNode lookup(String method, Object... params) {
     long id = ids.incrementAndGet();
     try {
       var result =
@@ -82,7 +88,7 @@ class GiwaNetwork {
       if (result == null
           || result.path("id").asLong() != id
           || result.has("error")
-          || !result.hasNonNull("result")) throw unavailable();
+          || !result.has("result")) throw unavailable();
       return result.get("result");
     } catch (org.springframework.web.client.RestClientException e) {
       throw unavailable();
@@ -141,6 +147,17 @@ class GiwaNetwork {
         && network.gateway().equalsIgnoreCase(tx.path("to").asText())
         && selector("participate()").equalsIgnoreCase(tx.path("input").asText())
         && "0x0".equals(tx.path("value").asText());
+  }
+
+  boolean confirmedFailure(String hash, Holding snapshot) {
+    var receipt = lookup("eth_getTransactionReceipt", hash);
+    if (receipt == null || receipt.isNull() || !"0x0".equals(receipt.path("status").asText()))
+      return false;
+    String tag = receipt.path("blockNumber").asText();
+    return tag.matches("0x[0-9a-fA-F]+")
+        && CouponLedger.number(tag) <= snapshot.block()
+        && receipt.path("blockHash").asText()
+            .equalsIgnoreCase(rpc("eth_getBlockByNumber", tag, false).path("hash").asText());
   }
 
   String attestationUid(String holder, Holding proof) {

@@ -75,7 +75,11 @@ class GrowthJourney {
             account.id(),
             d.chainId(),
             d.units());
-    if (!txs.isEmpty()) info.put("participation_tx", txs.getFirst());
+    if (!txs.isEmpty()) {
+      String submitted = txs.getFirst();
+      boolean failed = snapshot.quantity().signum() == 0 && giwa.confirmedFailure(submitted, snapshot);
+      info.put(failed ? "failed_participation_tx" : "participation_tx", submitted);
+    }
     if (grant && accepting && snapshot.quantity().signum() > 0 && snapshot.eligible()) {
       writes.executeWithoutResult(
           status -> {
@@ -100,8 +104,12 @@ class GrowthJourney {
     info.put(
         "reward",
         db.queryForList(
-            "select t.token,p.tx from pass p join ticket t on t.pass=p.id where p.guest=? and"
-                + " p.course=31",
+            """
+            select t.token,p.tx,h.chain_id as source_chain,h.proof_block as source_block,
+                   h.proof_hash as source_hash
+            from pass p join ticket t on t.pass=p.id join holder_award h on h.guest=p.guest
+            where p.guest=? and p.course=31
+            """,
             account.id()));
     return info;
   }

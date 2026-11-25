@@ -67,7 +67,17 @@ async function api(ctx, path, body) {
 }
 try {
   assert.equal((await rpc.getNetwork()).chainId, 91342n);
-  assert.equal((await api(traveler, "/health")).data.chain_id, 56357);
+  await eventually("KCP service readiness", async () => {
+    try {
+      const response = await api(traveler, "/health");
+      if (response.status !== 200) return false;
+      assert.equal(response.data.chain_id, 56357);
+      return true;
+    } catch (error) {
+      if (error instanceof assert.AssertionError) throw error;
+      return false;
+    }
+  }, 45000);
   const page = await traveler.newPage();
   await page.exposeFunction("testSignature", async ({ method, params = [] }) => {
     switch (method) {
@@ -126,8 +136,7 @@ try {
     await page.getByRole("button", { name: "테스트 결제 승인" }).click();
   }
   const first = await eventually("paid pass", () => ticket(21));
-  const pass = await api(traveler, "/passes/21/receipt");
-  assert(pass.data.verified && pass.data.chain_id === 56357);
+  const pass = await verifiedPass(21);
   result.passTx = pass.data.tx;
   await save();
   const key = (await readFile(new URL("cafe-key", state), "utf8")).trim();
@@ -240,12 +249,24 @@ try {
   );
   const reward = await ticket(31);
   assert(reward && reward.token !== first.token);
-  const passReceipt = (await api(traveler, "/passes/31/receipt")).data;
-  assert(passReceipt.verified);
+  const passReceipt = (await verifiedPass(31)).data;
+  const award = proof.reward[0];
+  assert.equal(award.source_chain, profile.chainId);
+  assert(award.source_block >= participation.blockNumber && award.source_block <= proof.block);
+  assert.equal((await rpc.getBlock(award.source_block)).hash, award.source_hash);
+  const storedRight = new Contract(profile.units, [
+    "function balanceOf(address,uint256) view returns(uint256)",
+  ], rpc);
+  const scroll = new Contract(profile.scroll, [
+    "function isVerified(address,bytes32) view returns(bool)",
+  ], rpc);
+  const height = { blockTag: award.source_block };
+  assert.equal(await storedRight.balanceOf(user.address, event.args.tokenId, height), 1n);
+  assert(await scroll.isVerified(user.address, profile.attester, height));
   result.rights = {
     block: participation.blockNumber,
-    proofBlock: proof.block,
-    proofHash: proof.block_hash,
+    proofBlock: award.source_block,
+    proofHash: award.source_hash,
     quantity: proof.quantity,
     contract: profile.units,
   };
@@ -341,4 +362,15 @@ async function verifyTransfer(provider, deployment, entry, clearing) {
   const at = (seconds) => new Date(seconds * 1000).toISOString();
   return { recipient: paid.args.recipient, asset: deployment.asset, couponUsedAt: at(use.time),
     escrowAcceptedAt: at(accepted.time), paidAt: at(payout.time), secondsFromCouponUse: payout.time - use.time };
+}
+
+async function verifiedPass(course) {
+  return eventually("KCP pass issuance receipt " + course, async () => {
+    const response = await api(traveler, "/passes/" + course + "/receipt");
+    if ([429, 502, 503, 504].includes(response.status)) return false;
+    assert.equal(response.status, 200, response.data.code);
+    assert.equal(response.data.chain_id, 56357);
+    assert.equal(response.data.verified, true, "KCP pass " + course + " differs from its issuance receipt");
+    return response;
+  });
 }
