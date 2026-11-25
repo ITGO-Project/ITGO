@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, Check, ChevronRight, Landmark, ReceiptText } from "lucide-react";
 import { Action, Notice, Sheet } from "./Shell";
 import { Brand } from "./Brand";
-import { ApiError, api, short, won, day, fmtTime, type Wallet } from "@/lib/api";
+import { ApiError, api, short, won, type Wallet } from "@/lib/api";
 import { subscribe } from "@/lib/metamask";
 
 export type Connection = {
@@ -266,10 +266,10 @@ export function GrowthCard({
             <p>가게를 찾은 손님들의 쿠폰 이용 기록을 보고 성장 계획을 살펴보세요.</p>
             {activity && (
               <details className="journey-proof">
-                <summary>가맹점 쿠폰 사용 {activity.uses}건 · 근거 보기</summary>
+                <summary>쿠폰 사용 내역 {activity.uses}건</summary>
                 {activity.evidence ? (
                   <p>
-                    {activity.evidence.verified ? "원장 확인 완료" : "확인 대기"} · 최근{" "}
+                    {activity.evidence.verified ? "사용 확인 완료" : "사용 확인 중"} · 최근{" "}
                     {won(activity.evidence.discount)} 할인
                     <br />
                     {activity.evidence.chain === 56357 ? (
@@ -280,7 +280,7 @@ export function GrowthCard({
                         target="_blank"
                         rel="noreferrer"
                       >
-                        KCP 쿠폰 사용 영수증 ↗
+                        쿠폰 사용 영수증 보기 ↗
                       </a>
                     ) : (
                       short(activity.evidence.tx)
@@ -296,7 +296,7 @@ export function GrowthCard({
                           target="_blank"
                           rel="noreferrer"
                         >
-                          ITGO가 대조해 GIWA에 기록한 사용 건 ↗
+                          GIWA에서 이용 기록 보기 ↗
                         </a>
                       </>
                     )}
@@ -312,7 +312,7 @@ export function GrowthCard({
                   <span>
                     <Brand name="dojang" />
                   </span>
-                  <strong>{holding.eligible ? "지정 발급자 증명 확인" : "증명 필요"}</strong>
+                  <strong>{holding.eligible ? "참여 인증 완료" : "참여 인증 필요"}</strong>
                 </div>
                 <div className="journey-pair">
                   <span>내 투자 권리</span>
@@ -346,7 +346,7 @@ export function GrowthCard({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    GIWA에서 증명 확인 ↗
+                    Dojang에서 참여 인증하기 ↗
                   </a>
                 )}
               </>
@@ -389,7 +389,7 @@ export function GrowthCard({
                       ? "투자 권리 발행 확인 중"
                       : holding && !holding.can_join
                         ? holding.benefit_open
-                          ? "기존 보유 권리 조회 전용"
+                          ? "지금은 보유 내역만 볼 수 있어요"
                           : "재방문 혜택 준비 중"
                         : "투자 참여하기"}
                 </Action>
@@ -432,9 +432,18 @@ type Clearing = {
   paid_tx: string | null;
   chain_id: number | null;
 };
+const settlementTime = new Intl.DateTimeFormat("ko-KR", {
+  month: "long",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Seoul",
+});
+
 export function SettlementPanel() {
   const [open, setOpen] = useState(false),
-    [rows, setRows] = useState<Clearing[]>([]),
+    [rows, setRows] = useState<Clearing[] | null>(null),
     [error, setError] = useState("");
   useEffect(() => {
     if (!open) return;
@@ -466,53 +475,43 @@ export function SettlementPanel() {
         <Sheet title="가맹점 정산" onClose={() => setOpen(false)}>
           <div className="journey-copy">
             <div className="provider-line"><Brand name="nhn-kcp" /><Brand name="avalanche" /></div>
-            <p>
-              할인을 적용한 매장 대금은 다음 정시부터 DEMO 토큰으로 지급돼요.
-            </p>
-            {!rows.length && !error && <p>아직 정산할 주문이 없어요.</p>}
+            {rows === null && !error && <p role="status">정산 내역을 불러오고 있어요…</p>}
+            {rows?.length === 0 && !error && <p>아직 정산할 주문이 없어요.</p>}
             {error && <Notice>{error}</Notice>}
-            {rows.map((row) => (
-              <div className="journey-order" key={row.order_id}>
-                <div className="journey-pair">
-                  <b>쿠폰 #{row.token}</b>
-                  <strong>{row.net.toLocaleString("ko-KR")} DEMO</strong>
-                </div>
-                <p>
-                  {won(row.gross)} 주문 · {won(row.discount)} 할인
-                </p>
-                <small>
-                  {row.paid_tx
-                    ? "지급 완료"
-                    : row.accepted_tx
-                      ? "예치 완료 · 지급 대기"
-                      : "결제 승인 대조 대기"}{" "}
-                  {row.due && (
-                    <>
-                      {" "}
-                      · 지급 기준 {day(row.due)} {fmtTime(row.due)}
-                    </>
+            {rows?.map((row) => {
+              const receipt = row.paid_tx || row.accepted_tx;
+              const status = row.paid_tx ? "정산 완료"
+                : row.net === 0 ? "정산 대상 없음"
+                : row.accepted_tx ? "정산 예정" : "주문 확인 중";
+              return (
+                <div className="journey-order" key={row.order_id}>
+                  <div className="journey-pair">
+                    <b>쿠폰 #{row.token}</b>
+                    <strong>{status}</strong>
+                  </div>
+                  <div className="settlement-amount">
+                    <span>할인 후 주문 금액</span>
+                    <strong>{won(row.net)}</strong>
+                  </div>
+                  <small>주문 {won(row.gross)} · 할인 {won(row.discount)}</small>
+                  {row.due && row.accepted_tx && !row.paid_tx && (
+                    <small>정산 예정 시각 · {settlementTime.format(new Date(row.due))}</small>
                   )}
-                </small>
-                {row.accepted_tx && (
-                  <small>
-                    {row.chain_id === 56357 ? (
-                      <a
-                        href={
-                          "https://explorer-test.avax.network/monthlygol/tx/" +
-                          (row.paid_tx || row.accepted_tx)
-                        }
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {row.paid_tx ? "지급 영수증" : "예치 영수증"} ↗
-                      </a>
-                    ) : (
-                      short(row.paid_tx || row.accepted_tx)
-                    )}
-                  </small>
-                )}
-              </div>
-            ))}
+                  {receipt && (row.chain_id === 56357 ? (
+                    <a className="settlement-receipt"
+                      href={"https://explorer-test.avax.network/monthlygol/tx/" + receipt}
+                      target="_blank" rel="noreferrer">
+                      {row.paid_tx ? "정산 영수증 보기" : "정산 준비 내역 보기"} ↗
+                    </a>
+                  ) : (
+                    <details className="settlement-receipt">
+                      <summary>거래 기록 보기</summary>
+                      <code>{receipt}</code>
+                    </details>
+                  ))}
+                </div>
+              );
+            })}
           </div>
         </Sheet>
       )}

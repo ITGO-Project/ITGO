@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { createRequire } from "node:module";
-import { session, until } from "./staging-regression.mjs";
+import { browserCookies, session, until } from "./staging-regression.mjs";
 import { connectClearing } from "../contracts/scripts/merchant-clearing.mjs";
 import { syncSettlements } from "./settlement-worker.mjs";
 import { activityLedger } from "../contracts/scripts/activity-ledger.mjs";
@@ -159,7 +159,7 @@ export async function verifyWalletJourney({
     assert(!recovery.participation_tx && recovery.reward.length === 0);
     await page.getByRole("button", { name: "여행 기록", exact: true }).click();
     await page.getByRole("button", { name: "광안리 카페의 성장 계획" }).click();
-    await page.getByText("지정 발급자 증명 확인", { exact: true }).waitFor();
+    await page.getByText("참여 인증 완료", { exact: true }).waitFor();
     await page.getByText("이전 참여 거래가 실패했어요.", { exact: false }).waitFor();
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "투자 참여하기", exact: true }).click();
@@ -189,6 +189,19 @@ export async function verifyWalletJourney({
       (row) => row.order_id === first.order
     );
     assert(reserved?.accepted_tx && !reserved.paid_tx);
+    const merchantView = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await merchantView.addCookies(browserCookies(terminal, site));
+    const store = await merchantView.newPage();
+    await store.goto(site + "/merchant");
+    await store.getByRole("button", { name: "시간별 가맹점 정산" }).click();
+    const sheet = store.getByRole("dialog", { name: "가맹점 정산" });
+    const card = sheet.locator(".journey-order").filter({
+      has: store.getByText("쿠폰 #" + ticket.token, { exact: true }),
+    });
+    await card.getByText("정산 예정", { exact: true }).waitFor();
+    assert.match(await card.innerText(), /정산 예정 시각/);
+    assert.match(await card.locator(".settlement-amount").innerText(), /할인 후 주문 금액\s*5,000원/);
+    assert.doesNotMatch(await sheet.innerText(), /DEMO/);
     await clearing.p.send("evm_increaseTime", [3602]);
     await clearing.p.send("evm_mine", []);
     await syncSettlements(db, clearing);
@@ -196,6 +209,9 @@ export async function verifyWalletJourney({
       (row) => row.order_id === first.order
     );
     assert(settled.paid_tx && settled.net === 5000);
+    await card.getByText("정산 완료", { exact: true }).waitFor();
+    assert.doesNotMatch(await card.innerText(), /정산 예정 시각/);
+    await merchantView.close();
     await stopApi(true);
     await startApi();
     const restored = await get("/wallet");

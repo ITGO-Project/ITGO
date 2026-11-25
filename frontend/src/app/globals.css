@@ -1970,6 +1970,10 @@ summary {
 .journey-proof p,.journey-proof a { margin-top:8px; }
 .journey-copy a { color:#205fc3; }
 .journey-order small { display:block; }
+.settlement-amount { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; column-gap:12px; margin:9px 0 3px; }
+.settlement-amount span,.settlement-receipt { font-size:14px; }
+.settlement-receipt { display:inline-block; margin-top:6px; }
+.settlement-receipt summary { cursor:pointer; }
 .journey-consent { display:flex; align-items:flex-start; gap:9px; font-size:14px; line-height:1.5; }
 .journey-consent input { margin-top:4px; }
 .provider-line { display:flex; flex-wrap:wrap; align-items:center; gap:12px; min-height:27px; color:var(--muted); font-size:13px; font-weight:600; }

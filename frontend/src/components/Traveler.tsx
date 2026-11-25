@@ -633,7 +633,7 @@ export default function Traveler() {
         </Sheet>
       )}
       {accountPanel&&<Sheet title={connection.address?"연결된 지갑":"지갑 로그인"} onClose={()=>{setAccountPanel(false);setError("");}}>
-        <div className="journey-copy">{connection.address?<><div className="provider-line"><Brand name="metamask" /> <small>지갑 서명 확인 완료</small></div>
+        <div className="journey-copy">{connection.address?<><div className="provider-line"><Brand name="metamask" /></div>
         <p className="journey-address">{connection.address}</p>
         {connection.payco_linked?<p>PAYCO 계정을 연결했어요.</p>:connection.payco_available&&<Action secondary onClick={()=>void api<{url:string}>("/account/payco",{}).then(v=>location.assign(v.url)).catch(e=>setError(describe(e)))}>PAYCO 계정 연결</Action>}
         <Action secondary onClick={()=>void api("/login/logout",{}).then(async()=>{setConnection(await api<Connection>("/journey"));await refresh();setAccountPanel(false);})}>지갑 로그아웃</Action>
