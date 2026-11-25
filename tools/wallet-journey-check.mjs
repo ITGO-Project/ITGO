@@ -1,0 +1,193 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright";
+import { createRequire } from "node:module";
+import { session, until } from "./staging-regression.mjs";
+import { connectClearing } from "../contracts/scripts/merchant-clearing.mjs";
+import { syncSettlements } from "./settlement-worker.mjs";
+import { activityLedger } from "../contracts/scripts/activity-ledger.mjs";
+import { publishActivity } from "./activity-worker.mjs";
+const { id, JsonRpcProvider } = createRequire(
+  new URL("../contracts/package.json", import.meta.url)
+)("ethers");
+
+export async function verifyWalletJourney({
+  site,
+  base,
+  db,
+  rpcUrl,
+  apiEnv,
+  cafeKey,
+  startApi,
+  stopApi,
+}) {
+  const investment = JSON.parse(await readFile(apiEnv.ITGO_GIWA_DEPLOYMENT));
+  const p = new JsonRpcProvider(apiEnv.ITGO_GIWA_RPC),
+    signer = await p.getSigner(2),
+    address = await signer.getAddress();
+  const browser = await chromium.launch({ headless: true });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "ko-KR" });
+  let clearing, metrics;
+  const post = (path, body = {}) =>
+    ctx.request.post(site + "/api" + path, {
+      data: body,
+      headers: { "X-ITGO-Request": "1", Origin: site },
+    });
+  const get = async (path) => (await ctx.request.get(site + "/api" + path)).json();
+  try {
+    const page = await ctx.newPage();
+    await page.exposeFunction("itgoWalletTransport", async ({ method, params = [] }) => {
+      if (method === "eth_requestAccounts" || method === "eth_accounts") return [address];
+      if (method === "eth_chainId") return "0x7a6a";
+      if (method === "personal_sign") {
+        assert.equal(params[1].toLowerCase(), address.toLowerCase());
+        return p.send("personal_sign", params);
+      }
+      if (method === "eth_sendTransaction") {
+        const [tx] = params;
+        assert.equal(tx.to.toLowerCase(), investment.gateway.toLowerCase());
+        assert.equal(tx.data, id("participate()").slice(0, 10));
+        assert.equal(BigInt(tx.value), 0n);
+        return (await signer.sendTransaction({ to: tx.to, data: tx.data, value: 0 })).hash;
+      }
+      throw Error("Unexpected wallet method " + method);
+    });
+    await page.addInitScript(() => {
+      const provider = { isMetaMask: true, request: (args) => window.itgoWalletTransport(args) };
+      window.addEventListener("eip6963:requestProvider", () =>
+        window.dispatchEvent(
+          new CustomEvent("eip6963:announceProvider", {
+            detail: { info: { rdns: "io.metamask" }, provider },
+          })
+        )
+      );
+    });
+    await page.goto(site);
+    await page.getByRole("button", { name: "지갑 연결", exact: true }).click();
+    await until(
+      "signed wallet session",
+      async () => (await get("/journey")).address === address.toLowerCase()
+    );
+    const challenge = await (await post("/login/challenge", { address, chainId: 31338 })).json();
+    const signature = await signer.signMessage(challenge.message);
+    assert.equal((await post("/login/verify", { id: challenge.id, signature })).status(), 200);
+    assert.equal((await post("/login/verify", { id: challenge.id, signature })).status(), 401);
+    assert.equal((await post("/passes/21")).status(), 404);
+    assert.equal((await post("/passes/31")).status(), 404);
+    const abandoned = await (await post("/checkouts/11")).json();
+    await post("/checkouts/" + abandoned.id + "/cancel");
+    assert.equal((await post("/checkouts/" + abandoned.id + "/sandbox-approval")).status(), 409);
+
+    await page.getByRole("button", { name: "이 코스의 패스 보기" }).click();
+    await page.getByRole("button", { name: "유료 패스", exact: true }).click();
+    await page.getByRole("button", { name: "PAYCO 결제 흐름 체험" }).click();
+    await page.getByRole("button", { name: "테스트 결제 승인" }).click();
+    await page.getByRole("heading", { name: "내 패스", exact: true }).waitFor();
+    let wallet = await get("/wallet");
+    const ticket = wallet.tickets.find((t) => t.course === 21 && t.shop === 2);
+    assert(ticket && ticket.discount === 1000 && wallet.tickets.length === 3);
+    const paid = await (await post("/checkouts/11")).json();
+    assert.notEqual(paid.id, abandoned.id);
+    const replay = await (await post("/checkouts/" + paid.id + "/sandbox-approval")).json();
+    assert.deepEqual(
+      replay.tickets.map((x) => x.token),
+      wallet.tickets.map((x) => x.token)
+    );
+    const terminal = session(base);
+    await terminal.request("/merchant/login", { shop: 2, key: cafeKey });
+    async function redeem(token) {
+      const { code } = await (await post("/tickets/" + token + "/qr")).json(),
+        order = randomUUID();
+      const first = await terminal.request("/merchant/orders", { order, code, gross: 6000 });
+      assert.equal(first.reason, 0);
+      assert.equal(first.discount, 1000);
+      const repeat = await terminal.request(
+        "/merchant/orders",
+        { order: randomUUID(), code, gross: 6000 },
+        409
+      );
+      assert.equal(repeat.reason, 5);
+      const guestReceipt = await get("/tickets/" + token + "/receipt");
+      const storeReceipt = await terminal.request("/merchant/proof/" + order);
+      assert(guestReceipt.verified && storeReceipt.verified);
+      assert.equal(guestReceipt.receipt.tx, storeReceipt.receipt.tx);
+      return { order, tx: first.tx, duplicate: repeat.tx };
+    }
+    const first = await redeem(ticket.token);
+    metrics = await activityLedger(apiEnv, true);
+    await publishActivity(db, metrics);
+    const activity = (await get("/growth/activity")).evidence;
+    assert(
+      activity.verified && activity.tx === first.tx && activity.anchor?.destination_chain === 31338
+    );
+    await publishActivity(db, metrics);
+    await page.getByRole("button", { name: "여행 기록", exact: true }).click();
+    await page.getByRole("button", { name: "광안리 카페의 성장 계획" }).click();
+    await page.getByText("지정 발급자 증명 확인", { exact: true }).waitFor();
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "테스트 투자 참여", exact: true }).click();
+    await page.getByRole("button", { name: /재방문 쿠폰 #/ }).waitFor({ timeout: 45000 });
+    await page.getByRole("button", { name: /재방문 쿠폰 #/ }).click();
+    wallet = await get("/wallet");
+    const reward = wallet.tickets.find((t) => t.course === 31);
+    assert(reward && reward.shop === 2 && reward.token !== ticket.token);
+    const checks = await Promise.all([post("/growth/sync"), post("/growth/sync")]);
+    for (const response of checks)
+      assert.equal((await response.json()).reward[0].token, reward.token);
+    const revisit = await redeem(reward.token);
+    clearing = await connectClearing({
+      rpc: rpcUrl,
+      network: 31337,
+      file: apiEnv.ITGO_CLEARING_FILE,
+      couponFile: apiEnv.ITGO_DEPLOYMENT,
+      initialize: true,
+    });
+    await syncSettlements(db, clearing);
+    const reserved = (await terminal.request("/merchant/settlements")).payments.find(
+      (row) => row.order_id === first.order
+    );
+    assert(reserved?.accepted_tx && !reserved.paid_tx);
+    await clearing.p.send("evm_increaseTime", [3602]);
+    await clearing.p.send("evm_mine", []);
+    await syncSettlements(db, clearing);
+    const settled = (await terminal.request("/merchant/settlements")).payments.find(
+      (row) => row.order_id === first.order
+    );
+    assert(settled.paid_tx && settled.net === 5000);
+    await stopApi(true);
+    await startApi();
+    const restored = await get("/wallet");
+    assert.equal(restored.tickets.filter((t) => t.course === 31).length, 1);
+    assert.equal((await get("/tickets/" + ticket.token + "/receipt")).receipt.tx, first.tx);
+    assert.equal(
+      (await terminal.request("/merchant/settlements")).payments.find(
+        (row) => row.order_id === first.order
+      ).paid_tx,
+      settled.paid_tx
+    );
+    console.log(
+      "PASS: signed wallet → sandbox checkout → QR → hourly test payout → Dojang/units → distinct return coupon, including restart"
+    );
+    return {
+      wallet_auth: "SIWE, browser EIP-1193 test provider",
+      payment: "sandbox, no external PAYCO approval",
+      coupon_chain: 31337,
+      investment_chain: 31338,
+      paid_coupon: ticket.token,
+      holder_coupon: reward.token,
+      first,
+      revisit,
+      merchant_test_payout: settled.paid_tx,
+      investment_rights: 1,
+      usage_record_on_investment_chain: activity.anchor.destination_tx,
+      duplicate_discount: 0,
+      restart: true,
+    };
+  } finally {
+    await browser.close();
+    await p.destroy();
+    if (clearing) await clearing.p.destroy();
+    if (metrics) await metrics.close();
+  }
+}

@@ -39,7 +39,7 @@ class Access {
     }
   }
 
-  private byte[] random(int size) {
+  byte[] random(int size) {
     byte[] raw = new byte[size];
     random.nextBytes(raw);
     return raw;
@@ -49,13 +49,13 @@ class Access {
     return "ITGO1-" + HexFormat.of().withUpperCase().formatHex(random(10));
   }
 
-  private String cookie(HttpServletRequest req, String key) {
+  String cookie(HttpServletRequest req, String key) {
     if (req.getCookies() != null)
       for (Cookie c : req.getCookies()) if (key.equals(c.getName())) return digest(c.getValue());
     return "";
   }
 
-  private void set(HttpServletResponse res, String key, String value, int hours) {
+  void set(HttpServletResponse res, String key, String value, int hours) {
     res.addHeader(
         "Set-Cookie",
         ResponseCookie.from(key, value)
@@ -69,6 +69,32 @@ class Access {
   }
 
   Guest guest(HttpServletRequest req, HttpServletResponse res, boolean create) {
+    Guest account = connected(req);
+    if (account != null) return account;
+    return browser(req, res, create);
+  }
+
+  Guest connected(HttpServletRequest req) {
+    String session = cookie(req, "itgo_wallet");
+    if (session.isEmpty()) return null;
+    var rows =
+        db.query(
+            """
+            select g.id,g.wallet from wallet_session w join guest g on w.guest=g.id
+            where w.secret=? and w.expires>now()
+            """,
+            (rs, n) -> new Guest(rs.getObject(1, UUID.class), rs.getString(2)),
+            session);
+    return rows.isEmpty() ? null : rows.getFirst();
+  }
+
+  Guest requireWallet(HttpServletRequest req) {
+    Guest account = connected(req);
+    if (account == null) throw new ApiProblem(401, "WALLET_REQUIRED", "MetaMask로 로그인해 주세요.");
+    return account;
+  }
+
+  Guest browser(HttpServletRequest req, HttpServletResponse res, boolean create) {
     var matches =
         db.query(
             "select id,wallet from guest where secret=? and expires>now()",

@@ -1,0 +1,42 @@
+{
+  "network": "GIWA Sepolia",
+  "chainId": 91342,
+  "scope": "Read-only earlier test offering, faucet attestation and test asset payout",
+  "verifiedAt": "2026-11-25T04:02:26.157Z",
+  "safeBlock": 42234045,
+  "safeHash": "0xa1fde413438de03aa89fcdef0e12022fffea052a4e24ebd16d5895c4dfe6ce2c",
+  "holder": "0x26473024a9118E8F39b1A0ce01AC726C36Dd0976",
+  "units": "0x7608f3a34a751f41de0929a6062832f3b7b97fbd",
+  "scroll": "0xd5077b67dcb56cac8b270c7788fc3e6ee03f17b9",
+  "attester": "0xaa92f8c143657dde575de430aecaea6ca91f2e6072339b16932d426895d8d678",
+  "verified": true,
+  "tokenId": "296447619027118258757406117959103873876",
+  "held": "100",
+  "testPayout": "30000",
+  "transactions": {
+    "allocation": {
+      "tx": "0x69b092256b63289c6491ab46774d28944a3e74b82aae7145f77f725868f73975",
+      "block": 40112753,
+      "block_hash": "0xfcea4104aca5936e3c87bad506213a4f1f4cbc8f2fc51a12f1561ab07f536089",
+      "to": "0x7608f3A34A751F41dE0929a6062832F3b7B97Fbd"
+    },
+    "settlement": {
+      "tx": "0x4e80d426af33bc944a624509c69d495958ba7db2d4c7c78cfbe757ab4195bc29",
+      "block": 40112864,
+      "block_hash": "0xebbf25933ee3c6c2526c6eb73da06eeb0221b92a43912302da4e456043cb13ce",
+      "to": "0xbbc1a7C1dF3F63052960Ec38E2e578cF3bF28934"
+    },
+    "funding": {
+      "tx": "0x7f437116f5013883c34b7c9c6fb8c3361298c8f21ebe7ae055639dd31e8da193",
+      "block": 40114313,
+      "block_hash": "0x3f70764b144fc7ac034eb5b35288f2d445ddcdf9300129c0eb523889fe791ccc",
+      "to": "0x4709cc3862280597855A6986B13F1f1ccB309Ff9"
+    },
+    "payout": {
+      "tx": "0x13b2aeb2855f25cf7e8d6638f0b774d9c0f3d94f870d15623d52f2789c5e5da0",
+      "block": 40115163,
+      "block_hash": "0xffd2bf6d53700deabb5c774ae4cceb68687279b4fc437332b3006f31f222b0aa",
+      "to": "0x4709cc3862280597855A6986B13F1f1ccB309Ff9"
+    }
+  }
+}

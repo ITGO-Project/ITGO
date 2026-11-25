@@ -1,0 +1,53 @@
+{
+  "traveler": "0x874a32B2fB683501da8E1Aa0801DD052E33A8eEB",
+  "auth": "Browser SIWE signature through the EIP-1193 test driver",
+  "checkout": "Simulated PAYCO approval (no external charge)",
+  "couponChain": 56357,
+  "investmentChain": 91342,
+  "dojang": "0xd465065e0bb7b5f4c3a14ad7be66ebdf3aff0abd266d67ff3cdeb021e2ac73ec",
+  "offering": "0xC0234165Ed380D8e537348e89577A371B329aEf8",
+  "passTx": "0x3fed6fd929b27c548f0f9f9eb8934b0c8d768e34507723684e7d23806fb517c4",
+  "first": {
+    "token": 7,
+    "order": "64cc682b-4c7c-48be-b54f-6504508a8e9d",
+    "receipt": "0xa7ee7e9bbcc7d00a2d256f418e86087604cfbf22f66ca9c7976bfcc02d938f71",
+    "block": 24595,
+    "gross": 6000,
+    "discount": 1000,
+    "repeat": "0x5412b69d3d85e33139d7f1f94245702fa058fdbf018264da75148b830b42022c",
+    "repeatDiscount": 0,
+    "activityTx": "0x3d22c48a8910ce42cb2f74f179d48ba07bc6f6df612e6af6fd3252fe451b9bd2"
+  },
+  "participation": "0x9dcdea031255b17a8c053c95a95acb162a52210024d25b16572a8dec9557248a",
+  "rights": {
+    "block": 42235491,
+    "proofBlock": 42236271,
+    "proofHash": "0xdafed0e14c9661e80654fe841c6f58cb095fc06ca490268c3b80385787f00a02",
+    "quantity": "1",
+    "contract": "0xbA39D6377c077d7589eeDb181faD1d72632fF54B"
+  },
+  "returnIssue": "0x3c8c01d5b9709db226863d8c319298e3f6f5d67b8a170a937cc6c5871d48f5cf",
+  "revisit": {
+    "token": 9,
+    "order": "3bf3b520-efd5-4481-9d0a-06a9cf2649cf",
+    "receipt": "0x210dc1b00de050f367ff76eacdf69917323cdeda83bfa28b994481444915e90a",
+    "block": 24599,
+    "gross": 6000,
+    "discount": 1000,
+    "repeat": "0xace87b29ad192f49cadaea69466868fd184365505fdb68daa81cfea906b7cb8c",
+    "repeatDiscount": 0,
+    "activityTx": "0x9d56e36f5aa900164d4c146251543916f39c4882742a2b6eb8b01aca1aeabbbb"
+  },
+  "firstClearing": {
+    "net": 5000,
+    "due": "2026-11-25T05:00:00.000Z",
+    "accepted": "0xe86a2cdf0079d04d709c9a44259fcb40cd625c43a3036eed816fcd1126ad7e97",
+    "paid": null
+  },
+  "revisitClearing": {
+    "net": 5000,
+    "due": "2026-11-25T05:00:00.000Z",
+    "accepted": "0x411160d77008a9bf2f89efb129d1c2d4fb1b971f1d82b8a81dddcf765ce063f1",
+    "paid": null
+  }
+}

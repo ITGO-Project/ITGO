@@ -1,0 +1,11 @@
+{
+  "chain": 91342,
+  "registry": "0x33a53F7f6b2269f4A0581Dd09325fb5680f80b28",
+  "start": 42235566,
+  "hash": "0xe59ad93daf80955eaefe43fadc909f60ad68716c487044e694eed899b52325a2",
+  "deployment": "0x2d5889c1704a8467f0ce8503d072c090f496b5474a41ced51d49dc48b6683c45",
+  "publisher": "0xFF834ea547f46b46C7C48d8193f970a3dA0512c5",
+  "sourceChain": 56357,
+  "coupon": "0xfc2f6ac272dbc8aCFDA4f1A1dcdA3063a362CB91",
+  "offering": "0xC0234165Ed380D8e537348e89577A371B329aEf8"
+}

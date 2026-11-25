@@ -14,6 +14,8 @@ export type Shop = {
   seq: number;
 };
 export type Course = {
+  premium_price: number;
+  premium_course: number;
   id: number;
   name: string;
   theme: string;
@@ -44,6 +46,7 @@ export type Ticket = {
   used_at: string | null;
 };
 export type Pass = {
+  kind: "free" | "paid" | "holder";
   id: string;
   course: number;
   name: string;
@@ -90,6 +93,7 @@ export type PassReceipt = LedgerRecord & {
 };
 export type CouponReceipt = LedgerRecord & {
   order_ref: string;
+  anchor?: { destination_chain: number; destination_tx: string; destination_block: number };
   receipt: Omit<Entry, "order_id"> & { order_id?: string };
 };
 export type Proof = CouponReceipt & {

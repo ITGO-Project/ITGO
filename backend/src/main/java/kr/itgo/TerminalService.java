@@ -8,9 +8,9 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -27,7 +27,7 @@ class TerminalService {
           "IN_USE",
           "VOIDED");
   final JdbcTemplate db;
-  final CouponLedger ledger;
+  private final CouponLedger ledger;
 
   private final TransactionTemplate writes;
   private final TransactionTemplate snapshots;
@@ -86,10 +86,14 @@ class TerminalService {
   }
 
   public Map<String, Object> finish(int shop, UUID order) {
-    var rows = db.queryForList("""
-        select i.token,i.gross,i.finished,i.failure_code,i.check_legacy_receipt,g.wallet from pos_intent i join ticket t on t.token=i.token
-        join pass p on p.id=t.pass join guest g on g.id=p.guest where i.shop=? and i.order_id=?
-        """, shop, order);
+    var rows =
+        db.queryForList(
+            """
+            select i.token,i.gross,i.finished,i.failure_code,i.check_legacy_receipt,g.wallet from pos_intent i join ticket t on t.token=i.token
+            join pass p on p.id=t.pass join guest g on g.id=p.guest where i.shop=? and i.order_id=?
+            """,
+            shop,
+            order);
     if (rows.isEmpty()) throw ApiProblem.missing();
     var row = rows.getFirst();
     if (Boolean.TRUE.equals(row.get("finished"))) return result(shop, order);
@@ -98,23 +102,50 @@ class TerminalService {
     int gross = (Integer) row.get("gross");
     CouponLedger.Receipt receipt;
     try {
-      receipt = ledger.redeem(token, (String) row.get("wallet"), shop, gross, reference(shop, order),
-          Boolean.TRUE.equals(row.get("check_legacy_receipt")));
+      receipt =
+          ledger.redeem(
+              token,
+              (String) row.get("wallet"),
+              shop,
+              gross,
+              reference(shop, order),
+              Boolean.TRUE.equals(row.get("check_legacy_receipt")));
     } catch (ApiProblem e) {
       if ("LEDGER_REVERTED".equals(e.code))
-        db.update("update pos_intent set failure_code=? where shop=? and order_id=? and not finished", e.code, shop, order);
+        db.update(
+            "update pos_intent set failure_code=? where shop=? and order_id=? and not finished",
+            e.code,
+            shop,
+            order);
       throw e;
     }
-    writes.executeWithoutResult(status -> {
-      if (Boolean.TRUE.equals(db.queryForObject(
-          "select finished from pos_intent where shop=? and order_id=? for update", Boolean.class, shop, order))) return;
-      db.update("""
-          insert into redemption(id,shop,order_id,token,gross,discount,reason,tx,block_no,block_hash,log_index,created)
-          values(?,?,?,?,?,?,?,?,?,?,?,?)
-          """, UUID.randomUUID(), shop, order, token, gross, receipt.discount(), receipt.reason(),
-          receipt.tx(), receipt.block(), receipt.blockHash(), receipt.logIndex(), Timestamp.from(receipt.time()));
-      db.update("update pos_intent set finished=true where shop=? and order_id=?", shop, order);
-    });
+    writes.executeWithoutResult(
+        status -> {
+          if (Boolean.TRUE.equals(
+              db.queryForObject(
+                  "select finished from pos_intent where shop=? and order_id=? for update",
+                  Boolean.class,
+                  shop,
+                  order))) return;
+          db.update(
+              """
+              insert into redemption(id,shop,order_id,token,gross,discount,reason,tx,block_no,block_hash,log_index,created)
+              values(?,?,?,?,?,?,?,?,?,?,?,?)
+              """,
+              UUID.randomUUID(),
+              shop,
+              order,
+              token,
+              gross,
+              receipt.discount(),
+              receipt.reason(),
+              receipt.tx(),
+              receipt.block(),
+              receipt.blockHash(),
+              receipt.logIndex(),
+              Timestamp.from(receipt.time()));
+          db.update("update pos_intent set finished=true where shop=? and order_id=?", shop, order);
+        });
     return result(shop, order);
   }
 
@@ -132,7 +163,7 @@ class TerminalService {
     return item;
   }
 
-  private boolean matchesChain(Map<String, Object> item) {
+  boolean matchesChain(Map<String, Object> item) {
     int shop = (int) item.get("shop");
     UUID order = (UUID) item.get("order_id");
     var hash = (String) item.get("tx");
@@ -151,36 +182,73 @@ class TerminalService {
             (int) item.get("discount"));
   }
 
+  int chainId() {
+    return ledger.deployment.chainId();
+  }
+
+  void attachInvestmentRecord(Map<String, Object> target, Map<String, Object> order) {
+    if (((Number) order.get("reason")).intValue() != 0) return;
+    var anchors =
+        db.queryForList(
+            """
+            select destination_chain,registry,destination_tx,destination_block from growth_activity_receipt
+            where shop=? and order_id=? and source_tx=? and source_block_hash=? and log_index=?
+            """,
+            order.get("shop"),
+            order.get("order_id"),
+            order.get("tx"),
+            order.get("block_hash"),
+            order.get("log_index"));
+    if (!anchors.isEmpty()) target.put("anchor", anchors.getFirst());
+  }
+
   private Map<String, Object> proofDetails(Map<String, Object> item) {
-    return Map.of(
-        "verified",
-        matchesChain(item),
-        "network",
-        ledger.networkName(),
-        "chain_id",
-        ledger.deployment.chainId(),
-        "contract",
-        ledger.deployment.contract(),
-        "event",
-        "TravelRedemption",
-        "order_ref",
-        reference((int) item.get("shop"), (UUID) item.get("order_id")),
-        "receipt",
-        item);
+    var proof =
+        new LinkedHashMap<String, Object>(
+            Map.of(
+                "verified",
+                matchesChain(item),
+                "network",
+                ledger.networkName(),
+                "chain_id",
+                ledger.deployment.chainId(),
+                "contract",
+                ledger.deployment.contract(),
+                "event",
+                "TravelRedemption",
+                "order_ref",
+                reference((int) item.get("shop"), (UUID) item.get("order_id")),
+                "receipt",
+                item));
+    attachInvestmentRecord(proof, item);
+    return proof;
   }
 
   Map<String, Object> travelerReceipt(UUID guest, long token) {
-    var rows = db.queryForList("""
-        select r.* from ticket t join pass p on p.id=t.pass
-        join redemption r on r.token=t.token and r.shop=t.shop and r.reason=0
-        where p.guest=? and t.token=?
-        """, guest, token);
+    var rows =
+        db.queryForList(
+            """
+            select r.* from ticket t join pass p on p.id=t.pass
+            join redemption r on r.token=t.token and r.shop=t.shop and r.reason=0
+            where p.guest=? and t.token=?
+            """,
+            guest,
+            token);
     if (rows.isEmpty()) throw ApiProblem.missing();
     var item = rows.getFirst();
     var proof = new LinkedHashMap<>(proofDetails(item));
     var customerFields = new LinkedHashMap<String, Object>();
-    for (String column : List.of(
-        "token", "reason", "gross", "discount", "tx", "block_no", "block_hash", "log_index", "created")) {
+    for (String column :
+        List.of(
+            "token",
+            "reason",
+            "gross",
+            "discount",
+            "tx",
+            "block_no",
+            "block_hash",
+            "log_index",
+            "created")) {
       customerFields.put(column, item.get(column));
     }
     proof.put("receipt", customerFields);
@@ -190,16 +258,27 @@ class TerminalService {
   record ProofSnapshot(Map<String, Object> item, List<Map<String, Object>> rows, long uses) {}
 
   public Map<String, Object> proof(int shop, UUID order) {
-    var snapshot = snapshots.execute(status -> {
-      var item = result(shop, order);
-      var rows = db.queryForList("""
-          select distinct on (reason) * from redemption
-          where shop=? and token=? and reason in (0,5)
-          order by reason, (order_id=?) desc, block_no desc, log_index desc
-          """, shop, item.get("token"), order);
-      long uses = db.queryForObject("select count(*) from redemption where shop=? and reason=0", Long.class, shop);
-      return new ProofSnapshot(item, rows, uses);
-    });
+    var snapshot =
+        snapshots.execute(
+            status -> {
+              var item = result(shop, order);
+              var rows =
+                  db.queryForList(
+                      """
+                      select distinct on (reason) * from redemption
+                      where shop=? and token=? and reason in (0,5)
+                      order by reason, (order_id=?) desc, block_no desc, log_index desc
+                      """,
+                      shop,
+                      item.get("token"),
+                      order);
+              long uses =
+                  db.queryForObject(
+                      "select count(*) from redemption where shop=? and reason=0",
+                      Long.class,
+                      shop);
+              return new ProofSnapshot(item, rows, uses);
+            });
     var proof = new LinkedHashMap<>(proofDetails(snapshot.item()));
     var history = new ArrayList<Map<String, Object>>();
     for (var row : snapshot.rows()) {
@@ -214,19 +293,22 @@ class TerminalService {
   }
 
   Map<String, Object> usedOrders(int shop, UUID before) {
-    String select = """
+    String select =
+        """
         select order_id,token,reason,gross,discount,tx,block_no,created
         from redemption where shop=? and reason=0
         """;
     String sort = " order by block_no desc,log_index desc limit 21";
-    String cursor = """
+    String cursor =
+        """
         and (block_no,log_index) < (select block_no,log_index from redemption
                                     where shop=? and order_id=? and reason=0)
         """;
     var rows = before == null
         ? db.queryForList(select + sort, shop)
         : db.queryForList(select + cursor + sort, shop, shop, before);
-    return Map.of("orders", rows.subList(0, Math.min(20, rows.size())), "has_more", rows.size() > 20);
+    return Map.of(
+        "orders", rows.subList(0, Math.min(20, rows.size())), "has_more", rows.size() > 20);
   }
 
   Map<String, Object> dashboard(int shop) {

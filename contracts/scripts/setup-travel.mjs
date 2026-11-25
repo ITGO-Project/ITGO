@@ -1,7 +1,8 @@
 import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ContractFactory, JsonRpcProvider, keccak256 } from "ethers";
+import { Contract, ContractFactory, JsonRpcProvider, keccak256 } from "ethers";
+import { ensureCampaigns } from "./travel-campaigns.mjs";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const dest = process.env.ITGO_DEPLOYMENT || path.join(root, ".itgo", "deployment.json");
 const rpc = process.env.ITGO_RPC_URL || "http://127.0.0.1:8558";
@@ -24,6 +25,12 @@ if (previous) {
     throw Error(
       "The stored deployment and the running chain differ. Restore the matching local chain snapshot.",
     );
+  const artifact = JSON.parse(await readFile(path.join(root,"contracts/artifacts/contracts/muruk/MurukCoupon.sol/MurukCoupon.json")));
+  const contract = new Contract(previous.contract, artifact.abi, admin);
+  // Preserve receipts on older immutable deployments; the new one-shop campaign requires the updated bytecode.
+  const supportsSingleShop = code.includes(contract.interface.getFunction("createShopBenefit").selector.slice(2));
+  await ensureCampaigns(contract, operator, (await provider.getBlock("latest")).timestamp,
+    supportsSingleShop ? undefined : [11,12,13,21,22,23]);
   console.log("Verified existing ITGO local deployment", previous.contract);
 } else {
   const artifact = JSON.parse(
@@ -36,22 +43,7 @@ if (previous) {
     await operator.getAddress(),
   );
   const deploy = await contract.deploymentTransaction().wait();
-  const op = contract.connect(operator);
-  for (const id of [1, 2, 3]) await (await contract.reviewMerchant(id, true)).wait();
-  const latest = await provider.getBlock("latest");
-  const terms = { 1: [2000, 20000], 2: [1000, 5000], 3: [1500, 10000] };
-  for (const [course, stops] of [
-    [11, [1, 2, 3]],
-    [12, [2, 1]],
-    [13, [3, 2]],
-  ]) {
-    await (
-      await contract.createCampaign(course, stops, latest.timestamp - 1, latest.timestamp + 365 * 86400)
-    ).wait();
-    for (const id of stops)
-      await (await op.registerTerms(course, id, ...terms[id], 0, terms[id][0] * 10000)).wait();
-    await (await contract.setCampaignStatus(course, 2)).wait();
-  }
+  await ensureCampaigns(contract, operator, (await provider.getBlock("latest")).timestamp);
   const address = await contract.getAddress();
   const result = {
     chainId: 31337,

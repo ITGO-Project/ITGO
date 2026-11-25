@@ -1,5 +1,14 @@
 # 부산 로컬패스 시연 증빙
 
+11월 25일의 공개 테스트넷 검증은 아래 기록에서 확인할 수 있습니다. 기존 영상은 로컬 체인에서 촬영한 무료 패스 시연입니다.
+
+| 확인할 장면 | 검증 자료 |
+| --- | --- |
+| 신규 여행자의 지갑 로그인, 테스트 결제, 카페 쿠폰 사용과 재사용 거절 | [실행 결과와 거래 해시](public-service-journey.json) |
+| GIWA 공식 테스트 발급자의 Dojang, 새 투자 권리 발행, KCP 재방문 쿠폰 | [증명 발급](giwa-traveler-attestation.json) · [모집 계약](giwa-offering-deployment.json) · [같은 여행자의 두 번째 방문](public-service-journey.json) |
+| KCP 테스트 자산 예치와 다음 정시의 가맹점 대금 이체 | [정산 영수증](kcp-clearing-testnet.json) |
+| 이전 GIWA 모집의 보유 권리와 보유자용 쿠폰 | [기존 권리와 지급](giwa-journey-testnet.json) · [동일 지갑의 KCP 쿠폰](giwa-kcp-revisit.json) |
+
 [55초 데모](ITGO-55s.mp4) · [앱 화면만](ITGO-phone-screen-55s.mp4) · [자막 칸만](ITGO-caption-strip-55s.mp4) · [한국어 자막 원문](../tools/demo.ko.srt) · [마지막 7초](ITGO-last-7s.mp4) · [두 주문의 DB 행과 원본 EVM 영수증](receipt.json)
 
 11월 25일 07:44 KST에 녹화 증빙을 저장했습니다. GitHub에서 새로 빌드한 앱을 별도 PostgreSQL과 새 Anvil 체인에서 실행했고, 여행자와 카페 직원 화면으로 같은 쿠폰의 두 주문을 확인했습니다. [앱 빌드에 사용한 버전](https://github.com/ITGO-Project/ITGO/commit/f7dec98b4c2742e863343f8a0adc23b49cfdc526)

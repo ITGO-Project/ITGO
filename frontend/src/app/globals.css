@@ -1959,3 +1959,17 @@ summary {
     min-height: 157px;
   }
 }
+.wallet-connect { display:inline-flex; align-items:center; gap:6px; border:1px solid #dbe4f4; background:#f6f9ff; color:#234ea3; padding:8px 10px; border-radius:20px; font:inherit; font-size:13px; font-weight:650; cursor:pointer; }
+.journey-copy { display:grid; gap:14px; padding:4px 0 8px; }
+.journey-copy h3,.journey-copy p { margin:0; }
+.journey-copy p,.journey-copy small { color:#53647b; line-height:1.55; }
+.journey-label { color:#255cb7; font-size:13px; font-weight:650; }
+.journey-pair { display:flex; gap:12px; justify-content:space-between; align-items:center; flex-wrap:wrap; padding:12px 0; border-bottom:1px solid #e4eaf2; }
+.journey-proof,.journey-order { background:#f3f7ff; padding:13px 16px; border-radius:15px; overflow-wrap:anywhere; }
+.journey-proof summary { cursor:pointer; font-weight:600; }
+.journey-proof p,.journey-proof a { margin-top:8px; }
+.journey-copy a { color:#205fc3; }
+.journey-order small { display:block; }
+.journey-consent { display:flex; align-items:flex-start; gap:9px; font-size:14px; line-height:1.5; }
+.journey-consent input { margin-top:4px; }
+.journey-address { overflow-wrap:anywhere; }

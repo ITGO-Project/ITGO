@@ -1,0 +1,14 @@
+{
+  "chain": 91342,
+  "tx": "0x045158a25b7d6e431eb04fd4bdfd09021afd5a60af5c8400d460bdc4f048226f",
+  "block": 42235125,
+  "hash": "0x091147b60febc22f3385e7e55f6956ade453dd85c93396d97ae4dc574f593d9a",
+  "deployer": "0x3FBb7FDC94cE73B057E25e7C888D6CC379a6B44C",
+  "chainId": 91342,
+  "units": "0xbA39D6377c077d7589eeDb181faD1d72632fF54B",
+  "scroll": "0xd5077b67dcb56cac8b270c7788fc3e6ee03f17b9",
+  "attester": "0xaa92f8c143657dde575de430aecaea6ca91f2e6072339b16932d426895d8d678",
+  "gateway": "0xC0234165Ed380D8e537348e89577A371B329aEf8",
+  "cap": 10000,
+  "token": 2
+}

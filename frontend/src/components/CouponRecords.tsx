@@ -100,6 +100,11 @@ function LedgerDetails({
           <dt>거래 해시</dt>
           <dd>
             <code>{tx}</code>
+            {record.chain_id === 56357 && (
+              <a className="record-copy" href={"https://explorer-test.avax.network/monthlygol/tx/" + tx} target="_blank" rel="noreferrer">
+                Avalanche에서 영수증 보기 ↗
+              </a>
+            )}
             <button
               className="record-copy"
               onClick={async () => {
@@ -133,6 +138,12 @@ export function OrderLedger({ proof }: { proof: CouponReceipt }) {
   const r = proof.receipt;
   return (
     <LedgerDetails key={r.tx} record={proof} tx={r.tx} block={r.block_no}>
+      {proof.anchor?.destination_chain === 91342 && (
+        <div>
+          <dt>가게 성장 지표</dt>
+          <dd><a className="record-copy" href={"https://sepolia-explorer.giwa.io/tx/" + proof.anchor.destination_tx} target="_blank" rel="noreferrer">GIWA에서 같은 사용 건 보기 ↗</a></dd>
+        </div>
+      )}
       {r.order_id && (
         <div>
           <dt>매장 주문 번호</dt>

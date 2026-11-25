@@ -25,6 +25,8 @@ import ProductPhoto from "./ProductPhoto";
 import CouponTicket, { CouponIdentity, CouponValue, UsedCheck } from "./CouponTicket";
 import { IssuanceRecord, TravelerRecord } from "./CouponRecords";
 import { Action, Header, Notice, Sheet } from "./Shell";
+import { GrowthCard, PayButton, disconnected, describe, type Connection } from "./Journey";
+import { metamask, signIn } from "@/lib/metamask";
 import {
   api,
   ApiError,
@@ -45,6 +47,9 @@ const blank: Wallet = { passes: [], tickets: [], reservations: [] };
 export default function Traveler() {
   const [catalog, setCatalog] = useState<Catalog>({ courses: [], stops: [] });
   const [wallet, setWallet] = useState<Wallet>(blank);
+  const [connection,setConnection]=useState<Connection>(disconnected);
+  const [accountPanel,setAccountPanel]=useState(false);
+  const [walletBusy,setWalletBusy]=useState(false);
   const [issuanceCourse, setIssuanceCourse] = useState<number | null>(null);
   const [view, setView] = useState<View>("explore"),
     [selected, setSelected] = useState(11);
@@ -84,6 +89,12 @@ export default function Traveler() {
       qrRequest.current++;
       setOpeningQr(false);
       const q = new URLSearchParams(location.search);
+      const payco = q.get("payco");
+      if (payco) {
+        setMessage(payco === "linked" ? "PAYCO 계정을 연결했어요." : "PAYCO 계정을 다시 연결해 주세요.");
+        q.delete("payco");
+        window.history.replaceState(null, "", location.pathname + (q.size ? "?" + q.toString() : ""));
+      }
       const v = q.get("view") as View;
       setView(pages.includes(v) ? v : "explore");
       if (q.get("course")) setSelected(Number(q.get("course")) || 11);
@@ -104,11 +115,12 @@ export default function Traveler() {
   useEffect(() => {
     let live = true;
     setError("");
-    Promise.all([api<Catalog>("/catalog"), openTraveler()])
-      .then(([c, w]) => {
+    Promise.all([api<Catalog>("/catalog"), openTraveler(),api<Connection>("/journey")])
+      .then(([c, w, connection]) => {
         if (live) {
           setCatalog(c);
           setWallet(w);
+          setConnection(connection);
           setReady(true);
         }
       })
@@ -122,6 +134,29 @@ export default function Traveler() {
     setWallet(w);
     return w;
   }, []);
+  async function login(){
+    const address=await signIn();
+    setConnection(await api<Connection>("/journey"));
+    await refresh();
+    // Verification remains on the server; a slow investment network must not hold up a trip.
+    void api("/growth/sync",{}).then(()=>refresh()).catch(()=>{});
+    return address;
+  }
+  async function accountAction(){
+    if(connection.address){setAccountPanel(true);return;}
+    setWalletBusy(true);setError("");
+    try{await login();setMessage("지갑을 연결했어요.");}
+    catch(e){setError(describe(e));setAccountPanel(true);}
+    finally{setWalletBusy(false);}
+  }
+  useEffect(()=>{
+    if(!connection.address)return;
+    const provider=metamask();
+    const changed=(accounts:string[])=>{if(accounts[0]?.toLowerCase()===connection.address.toLowerCase())return;
+      void api("/login/logout",{}).then(()=>{setConnection(x=>({...x,address:"",payco_linked:false}));return refresh();}).catch(e=>setError(describe(e)));};
+    provider?.on?.("accountsChanged",changed);
+    return ()=>provider?.removeListener?.("accountsChanged",changed);
+  },[connection.address,refresh]);
   useEffect(() => {
     if (!qr) return;
     let live = true;
@@ -225,6 +260,8 @@ export default function Traveler() {
   return (
     <>
       <Header
+        wallet={<button className="wallet-connect" disabled={walletBusy||!ready} onClick={()=>void accountAction()}>
+          <WalletCards size={15}/>{walletBusy?"연결 중":connection.address?connection.address.slice(0,5)+"…"+connection.address.slice(-4):"지갑 연결"}</button>}
         action={() => setCity(true)}
         back={view === "pass" ? () => setPage("explore") : undefined}
       />
@@ -370,7 +407,7 @@ export default function Traveler() {
                           "무료 패스"
                         ) : (
                           <>
-                            유료 패스 <small>준비 중</small>
+                            유료 패스
                           </>
                         )}
                       </button>
@@ -379,15 +416,15 @@ export default function Traveler() {
                   <div className="price-row">
                     <div>
                       <b>
-                        {tier === "free" ? `가게별 쿠폰 ${stops.length}장` : "추가 할인과 체험"}
+                        {tier === "free" ? `가게별 쿠폰 ${stops.length}장` : "제휴점 추가 할인"}
                       </b>
                       <small>
                         {tier === "free"
                           ? "원하는 순서로, 가게마다 한 번씩 쓸 수 있어요."
-                          : "혜택과 가격을 준비하고 있어요."}
+                          : "카페 쿠폰과 함께 코스 내 식당·소품샵에서 1,500원을 더 할인받아요."}
                       </small>
                     </div>
-                    {tier === "free" && <strong>0원</strong>}
+                    <strong>{tier === "free" ? "0원" : won(course.premium_price)}</strong>
                   </div>
                   {tier === "free" && (
                     <div className="stops">
@@ -424,9 +461,9 @@ export default function Traveler() {
                       </Action>
                     </>
                   ) : (
-                    <Action secondary onClick={() => setTier("free")}>
-                      무료 패스 보기
-                    </Action>
+                    <PayButton course={course.id} connection={connection} login={login}
+                      claimed={wallet.passes.some(p=>p.course===course.premium_course)}
+                      done={w=>{if(w)setWallet(w);setPage("wallet");}}/>
                   )}
                 </section>
                 {stops.some((x) => x.id === 1) && (
@@ -464,7 +501,7 @@ export default function Traveler() {
                       <div className="pass-group" key={p.id}>
                         <div className="pass-banner">
                           <span>
-                            <TicketIcon size={16} /> 부산 로컬패스
+                            <TicketIcon size={16} /> {p.kind==="holder"?"투자자 재방문 혜택":p.kind==="paid"?"부산 유료 패스":"부산 로컬패스"}
                           </span>
                           <h2>{p.name}</h2>
                           <div className="pass-record-line">
@@ -575,6 +612,7 @@ export default function Traveler() {
                     <p className="muted">쿠폰을 사용하면 이곳에 방문 기록이 남아요.</p>
                   )}
                 </section>
+                <GrowthCard address={connection.address} login={login} onReward={()=>{void refresh();setPage("wallet");}}/>
                 {wallet.reservations.length > 0 && (
                   <section className="card">
                     <h2>방문 예약</h2>
@@ -643,6 +681,13 @@ export default function Traveler() {
           </a>
         </Sheet>
       )}
+      {accountPanel&&<Sheet title={connection.address?"연결된 지갑":"지갑 로그인"} onClose={()=>{setAccountPanel(false);setError("");}}>
+        <div className="journey-copy">{connection.address?<><small>MetaMask · 서명 확인 완료</small>
+        <p className="journey-address">{connection.address}</p>
+        {connection.payco_linked?<p>PAYCO 계정을 연결했어요.</p>:connection.payco_available&&<Action secondary onClick={()=>void api<{url:string}>("/account/payco",{}).then(v=>location.assign(v.url)).catch(e=>setError(describe(e)))}>PAYCO 계정 연결</Action>}
+        <Action secondary onClick={()=>void api("/login/logout",{}).then(async()=>{setConnection(await api<Connection>("/journey"));await refresh();setAccountPanel(false);})}>지갑 로그아웃</Action>
+        </>:<><p>MetaMask에서 로그인 메시지에 서명해 주세요. 네트워크 수수료가 들지 않아요.</p><Action busy={walletBusy} onClick={()=>void accountAction()}>MetaMask 연결</Action></>}
+        {error&&<Notice>{error}</Notice>}</div></Sheet>}
       {shop && (
         <Sheet title={shop.name} onClose={() => setShop(null)}>
           <ProductPhoto

@@ -86,7 +86,21 @@ contract MurukCoupon is IMurukCoupon, ERC1155, AccessControl {
         onlyRole(ADMIN_ROLE)
     {
         // campaignId 0은 쓰지 않는다 (없는 기획전과 구분)
-        if (campaignId == 0 || merchantIds.length < 2 || endsAt < startsAt) revert InvalidCampaign();
+        if (merchantIds.length < 2) revert InvalidCampaign();
+        _createCampaign(campaignId, merchantIds, startsAt, endsAt);
+    }
+
+    /// A holder benefit belongs to one merchant and keeps its own issuance budget.
+    function createShopBenefit(uint256 campaignId, uint256 shop, uint64 startsAt, uint64 endsAt)
+        external onlyRole(ADMIN_ROLE)
+    {
+        uint256[] memory shops = new uint256[](1);
+        shops[0] = shop;
+        _createCampaign(campaignId, shops, startsAt, endsAt);
+    }
+
+    function _createCampaign(uint256 campaignId, uint256[] memory merchantIds, uint64 startsAt, uint64 endsAt) private {
+        if (campaignId == 0 || endsAt < startsAt) revert InvalidCampaign();
         if (merchantIds.length > MAX_CAMPAIGN_MERCHANTS) revert TooManyMerchants(MAX_CAMPAIGN_MERCHANTS);
         CampaignData storage c = _campaigns[campaignId];
         if (c.status != CampaignStatus.None) revert CampaignExists(campaignId);

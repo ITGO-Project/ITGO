@@ -27,6 +27,24 @@ node tools/staging.mjs up
 
 ## PR 검증과 장애 리허설
 
+### NHN KCP와 GIWA 공개 테스트넷에서 실행
+
+저장소 루트에서 위 빌드를 완료한 뒤 `node tools/staging.mjs up --kcp`를 실행합니다. 여행자 화면은 `http://127.0.0.1:13118`, 매장 센터는 같은 주소의 `/merchant`입니다. 이 환경은 `.itgo/staging/kcp-service`에 별도 DB를 유지합니다. 카페 단말 키는 이 폴더의 `cafe-key`입니다. `node tools/staging.mjs down --kcp`로 종료할 수 있습니다.
+
+| 설정 | 용도 |
+| --- | --- |
+| `ITGO_RPC_URL`, `ITGO_OPERATOR_PRIVATE_KEY` | KCP에서 발급한 인증 RPC와 등록된 쿠폰 발행 계정. 계약·체인·배포 블록은 [배포 기록](../../contracts/deployments/kcp-travel.json)과 대조합니다. |
+| `ITGO_CHECKOUT_MODE=sandbox` | 유료 패스의 모의 결제 승인을 명시적으로 켭니다. 기본값은 `unavailable`입니다. |
+| `ITGO_TEST_SETTLEMENT=true`, `ITGO_CLEARING_PRIVATE_KEY` | 실증 가맹점 주문을 전용 정산 계정으로 예치·지급합니다. 현재 지급 주소가 등록된 가맹점은 광안리 카페입니다. |
+| `ITGO_GIWA_PUBLISHER_PRIVATE_KEY` | KCP 원본을 확인하고 GIWA의 카페 실적 원장에 기록하는 계정입니다. 신규 투자 권리에는 여행자 본인의 지갑 서명이 필요합니다. |
+| `ITGO_PAYCO_CLIENT_ID`, `ITGO_PAYCO_CLIENT_SECRET`, `ITGO_PAYCO_CALLBACK` | 등록된 HTTPS 콜백 `/api/account/payco/return`으로 PAYCO 계정을 연결합니다. 결제 승인과는 별도입니다. |
+
+Windows에서 이 PC의 보호된 테스트 설정을 사용하는 실행 명령은 `./tools/kcp-staging.ps1 -SimulateCheckout -SettleTestOrders`입니다. 새 PC에서는 같은 환경 변수를 팀의 비밀 저장소에서 주입하세요. 브라우저에는 공개 체인 식별자와 영수증 링크만 전달합니다.
+
+실행 순서는 지갑 연결 → 부산 유료 패스 → 카페 QR 사용 → 매장 정산 → 여행 기록의 가게 성장 계획 → 투자 권리 및 재방문 쿠폰입니다. GIWA 공개망은 `safe` 블록에 투자 거래가 포함된 뒤 쿠폰을 발급합니다. 네트워크 상황에 따라 지갑에 거래가 보인 뒤에도 수 분 동안 대기할 수 있습니다. [Dojang 공식 테스트 발급 경로](https://docs.giwa.io/get-started/giwa-playground) · [공개 테스트넷 실행 영수증](../../evidence/public-service-journey.json)
+
+### 로컬 회귀 검증
+
 `tools` 디렉터리에서 `npx playwright install chromium`으로 브라우저를 준비한 뒤 루트에서 `node tools/staging.mjs check`를 실행한다. `ITGO_PREVIOUS_JAR`에 직전 배포 JAR의 절대 경로를 주면 진행 중인 주문의 DB 업그레이드와 이전 바이너리 롤백도 검사한다. GitHub Actions는 PR의 기준 커밋에서 직전 JAR을 빌드해 이 검사를 수행한다.
 
 1. DB 반영 직전의 쓰기만 시험용으로 멈춘다. 정상 화면과 같은 API로 요청하고, 체인의 발급 또는 할인 이벤트를 직접 확인한 다음 API 프로세스를 강제 종료한다.

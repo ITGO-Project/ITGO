@@ -6,10 +6,12 @@ export function Header({
   action,
   back,
   merchant = false,
+  wallet,
 }: {
   action?: () => void;
   back?: () => void;
   merchant?: boolean;
+  wallet?: React.ReactNode;
 }) {
   return (
     <header className="app-header">
@@ -32,6 +34,7 @@ export function Header({
           </Link>
         ) : (
           <div className="header-actions">
+            {wallet}
             {action && (
               <button className="city" onClick={action}>
                 <MapPin size={14} />

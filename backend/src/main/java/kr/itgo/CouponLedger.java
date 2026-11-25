@@ -1,5 +1,7 @@
 package kr.itgo;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.math.BigInteger;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -19,13 +21,11 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.web3j.crypto.Hash;
 import org.web3j.crypto.Credentials;
+import org.web3j.crypto.Hash;
 import org.web3j.crypto.RawTransaction;
 import org.web3j.crypto.TransactionEncoder;
 import org.web3j.utils.Numeric;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -68,13 +68,18 @@ class CouponLedger {
   final Deployment deployment;
   private final AtomicLong sequence = new AtomicLong();
 
-  CouponLedger(JdbcTemplate db, RelayJournal journal, ObjectMapper mapper,
+  CouponLedger(
+      JdbcTemplate db,
+      RelayJournal journal,
+      ObjectMapper mapper,
       MeterRegistry meters,
       @Value("${ITGO_DEPLOYMENT}") String file,
       @Value("${ITGO_RPC_URL:http://127.0.0.1:8558}") URI endpoint,
       @Value("${ITGO_OPERATOR_KEY_FILE:}") String keyFile,
+      @Value("${ITGO_OPERATOR_PRIVATE_KEY:}") String protectedKey,
       @Value("${ITGO_CHAIN_ID:31337}") int expectedChain,
-      @Value("${ITGO_CONFIRMATIONS:1}") int confirmations) throws Exception {
+      @Value("${ITGO_CONFIRMATIONS:1}") int confirmations)
+      throws Exception {
     this.db = db;
     this.journal = journal;
     this.meters = meters;
@@ -82,12 +87,20 @@ class CouponLedger {
     deployment = mapper.readValue(Path.of(file).toFile(), Deployment.class);
     boolean local = Set.of("localhost", "127.0.0.1", "[::1]").contains(endpoint.getHost())
         && "http".equals(endpoint.getScheme()) && expectedChain == 31337;
-    if ((!local && (!"https".equals(endpoint.getScheme()) || keyFile.isBlank()))
-        || expectedChain <= 0 || deployment.chainId() != expectedChain || confirmations < 1
+    if ((!local
+            && (!"https".equals(endpoint.getScheme())
+                || (keyFile.isBlank() && protectedKey.isBlank())))
+        || (!keyFile.isBlank() && !protectedKey.isBlank())
+        || expectedChain <= 0
+        || deployment.chainId() != expectedChain
+        || confirmations < 1
         || !deployment.contract().matches("0x[0-9a-fA-F]{40}")
         || !deployment.operator().matches("0x[0-9a-fA-F]{40}"))
       throw new IllegalArgumentException("Invalid pinned relay configuration");
-    signer = keyFile.isBlank() ? null : loadKey(Path.of(keyFile));
+    signer =
+        !protectedKey.isBlank()
+            ? parseKey(protectedKey)
+            : keyFile.isBlank() ? null : parseKey(Files.readString(Path.of(keyFile)));
     if (signer != null && !signer.getAddress().equalsIgnoreCase(deployment.operator()))
       throw new IllegalArgumentException("Operator key does not match the deployment");
     var transport = new JdkClientHttpRequestFactory(
@@ -96,8 +109,8 @@ class CouponLedger {
     rpc = RestClient.builder().baseUrl(endpoint.toString()).requestFactory(transport).build();
   }
 
-  private static Credentials loadKey(Path file) throws java.io.IOException {
-    String hex = Numeric.cleanHexPrefix(Files.readString(file).trim());
+  private static Credentials parseKey(String value) {
+    String hex = Numeric.cleanHexPrefix(value.trim());
     if (!hex.matches("[0-9a-fA-F]{64}") || new BigInteger(hex, 16).signum() <= 0
         || new BigInteger(hex, 16).compareTo(org.web3j.crypto.Sign.CURVE_PARAMS.getN()) >= 0)
       throw new IllegalArgumentException("Invalid operator key file");
@@ -105,7 +118,18 @@ class CouponLedger {
   }
 
   String networkName() {
-    return deployment.chainId() == 31337 ? "로컬 EVM" : "EVM " + deployment.chainId();
+    return switch (deployment.chainId()) {
+      case 31337 -> "로컬 EVM";
+      case 56357 -> "NHN KCP Avalanche 테스트넷";
+      default -> "EVM " + deployment.chainId();
+    };
+  }
+
+  boolean acceptingHolderCoupons() {
+    var data = hash("campaignOf(uint256)").substring(0, 10) + uint(31);
+    String result =
+        call("eth_call", Map.of("to", deployment.contract(), "data", data), "latest").asText();
+    return result.length() >= 66 && word(result, 0) == 2;
   }
 
   static String hash(String s) {
@@ -168,7 +192,8 @@ class CouponLedger {
         || !d.codeHash().equalsIgnoreCase(Hash.sha3(code))) throw unavailable();
     String binding =
         d.chainId() + "/" + d.contract().toLowerCase(java.util.Locale.ROOT) + "/" + d.blockHash();
-    var stored = db.queryForList("select identity from ledger_binding where singleton", String.class);
+    var stored =
+        db.queryForList("select identity from ledger_binding where singleton", String.class);
     if (stored.isEmpty() && !bind) return;
     if (stored.isEmpty()) {
       db.update("insert into ledger_binding values(true,?) on conflict do nothing", binding);
@@ -189,16 +214,37 @@ class CouponLedger {
           tx, deployment.chainId(), signer));
     }
     // Node-managed signing is enabled only for the pinned loopback Anvil deployment.
-    return call("eth_signTransaction", Map.of("type", "0x0", "from", deployment.operator(),
-        "to", deployment.contract(), "data", data, "gas", quantity(gas), "gasPrice", quantity(entry.gasPrice()),
-        "value", "0x0", "nonce", quantity(nonce), "chainId", quantity(BigInteger.valueOf(deployment.chainId())))).asText();
+    return call(
+            "eth_signTransaction",
+            Map.of(
+                "type",
+                "0x0",
+                "from",
+                deployment.operator(),
+                "to",
+                deployment.contract(),
+                "data",
+                data,
+                "gas",
+                quantity(gas),
+                "gasPrice",
+                quantity(entry.gasPrice()),
+                "value",
+                "0x0",
+                "nonce",
+                quantity(nonce),
+                "chainId",
+                quantity(BigInteger.valueOf(deployment.chainId()))))
+        .asText();
   }
 
   private RelayJournal.Submission prepare(String ref, String data, RelayJournal.Submission entry) {
     String payloadHash = Hash.sha3(data);
     if (entry == null) {
-      long pending = number(call("eth_getTransactionCount", deployment.operator(), "pending").asText());
-      var price = new BigInteger(call("eth_gasPrice").asText().substring(2), 16).max(BigInteger.ONE);
+      long pending =
+          number(call("eth_getTransactionCount", deployment.operator(), "pending").asText());
+      var price =
+          new BigInteger(call("eth_gasPrice").asText().substring(2), 16).max(BigInteger.ONE);
       entry = journal.reserve(ref, payloadHash, deployment.operator().toLowerCase(java.util.Locale.ROOT), pending, price);
     }
     if (!payloadHash.equals(entry.payloadHash())) throw unavailable();
@@ -213,8 +259,18 @@ class CouponLedger {
   private JsonNode findPriorReceipt(String event, String ref, long lastBlock) {
     for (long high = lastBlock; high >= deployment.deployedBlock();) {
       long low = Math.max(deployment.deployedBlock(), high - 1999);
-      var logs = call("eth_getLogs", Map.of("address", deployment.contract(), "topics", List.of(event, ref),
-          "fromBlock", "0x" + Long.toHexString(low), "toBlock", "0x" + Long.toHexString(high)));
+      var logs =
+          call(
+              "eth_getLogs",
+              Map.of(
+                  "address",
+                  deployment.contract(),
+                  "topics",
+                  List.of(event, ref),
+                  "fromBlock",
+                  "0x" + Long.toHexString(low),
+                  "toBlock",
+                  "0x" + Long.toHexString(high)));
       for (var log : logs) {
         String hash = log.path("transactionHash").asText();
         var receipt = call("eth_getTransactionReceipt", hash);
@@ -241,8 +297,15 @@ class CouponLedger {
   private JsonNode receiptFor(String event, String ref, String calldata, boolean legacyOrder, String passLookup) {
     verify(true);
     var existing = journal.get(ref);
-    if (existing == null && (legacyOrder || (passLookup != null && ref.equalsIgnoreCase(
-        call("eth_call", Map.of("to", deployment.contract(), "data", passLookup), "latest").asText())))) {
+    if (existing == null
+        && (legacyOrder
+            || (passLookup != null
+                && ref.equalsIgnoreCase(
+                    call(
+                            "eth_call",
+                            Map.of("to", deployment.contract(), "data", passLookup),
+                            "latest")
+                        .asText())))) {
       var original = findPriorReceipt(event, ref, number(call("eth_blockNumber").asText()));
       if (original != null) return original;
     }
@@ -251,7 +314,8 @@ class CouponLedger {
     var receipt = call("eth_getTransactionReceipt", tx);
     if (receipt.isNull() && call("eth_getTransactionByHash", tx).isNull()) {
       try {
-        if (!tx.equalsIgnoreCase(call("eth_sendRawTransaction", entry.raw()).asText())) throw unavailable();
+        if (!tx.equalsIgnoreCase(call("eth_sendRawTransaction", entry.raw()).asText()))
+          throw unavailable();
       } catch (ApiProblem uncertain) {
         // A timeout or a duplicate broadcast can follow a successful send. Only the saved hash is retried.
         if (call("eth_getTransactionByHash", tx).isNull()) throw uncertain;
@@ -262,10 +326,12 @@ class CouponLedger {
       if (!receipt.isNull()) {
         long block = number(receipt.path("blockNumber").asText());
         var canonical = call("eth_getBlockByNumber", receipt.path("blockNumber").asText(), false);
-        if (!receipt.path("blockHash").asText().equalsIgnoreCase(canonical.path("hash").asText())) throw unavailable();
+        if (!receipt.path("blockHash").asText().equalsIgnoreCase(canonical.path("hash").asText()))
+          throw unavailable();
         requireConfirmations(block);
         if (!tx.equalsIgnoreCase(receipt.path("transactionHash").asText())
-            || !deployment.contract().equalsIgnoreCase(receipt.path("to").asText())) throw unavailable();
+            || !deployment.contract().equalsIgnoreCase(receipt.path("to").asText()))
+          throw unavailable();
         if (!"0x1".equals(receipt.path("status").asText())) throw reverted();
         for (var log : receipt.path("logs")) if (matches(log, event, ref)) return receipt;
         var original = findPriorReceipt(event, ref, block);
@@ -293,11 +359,13 @@ class CouponLedger {
             + uint(course)
             + address(wallet)
             + ref.substring(2);
-    String lookup = hash("travelPassOf(uint256,address)").substring(0, 10) + uint(course) + address(wallet);
+    String lookup =
+        hash("travelPassOf(uint256,address)").substring(0, 10) + uint(course) + address(wallet);
     var r = receiptFor(ISSUED, ref, data, false, lookup);
     var tickets = issuedTickets(r, course, wallet, ref);
     if (tickets.isEmpty()) throw unavailable();
-    return new Issuance(r.path("transactionHash").asText(), number(r.path("blockNumber").asText()), tickets);
+    return new Issuance(
+        r.path("transactionHash").asText(), number(r.path("blockNumber").asText()), tickets);
   }
 
   private List<Ticket> issuedTickets(JsonNode receipt, int course, String wallet, String ref) {
@@ -325,7 +393,8 @@ class CouponLedger {
         || !deployment.contract().equalsIgnoreCase(receipt.path("to").asText())
         || number(receipt.path("blockNumber").asText()) != height) return false;
     var block = call("eth_getBlockByNumber", receipt.path("blockNumber").asText(), false);
-    return !block.isNull() && receipt.path("blockHash").asText().equalsIgnoreCase(block.path("hash").asText());
+    return !block.isNull()
+        && receipt.path("blockHash").asText().equalsIgnoreCase(block.path("hash").asText());
   }
 
   boolean verifyIssuance(String tx, long height, int course, String holder, String ref, List<Ticket> tickets) {

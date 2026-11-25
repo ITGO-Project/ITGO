@@ -1,0 +1,43 @@
+{
+  "chainId": 56357,
+  "contract": "0xfc2f6ac272dbc8aCFDA4f1A1dcdA3063a362CB91",
+  "holder": "0x14D094E8f37533BD390dc838144E47e10898a81B",
+  "funding": "0xbc8ea88af0c59a3faf06367746fea8f20be4f2af07b85ffbc58a3dcdcc382beb",
+  "orders": {
+    "first": {
+      "tx": "0xe9b370652fe5a40f83efad6b1e1767d044aeb38ecb8ceb4a3d34a79ae560ad04",
+      "block": 24584,
+      "reason": 0,
+      "discount": 1000
+    },
+    "reuse": {
+      "tx": "0xfb014e2a117481abc81e96b903c4b4fad3cc8f264a006b58f88c8a5ecbc1809a",
+      "block": 24585,
+      "reason": 5,
+      "discount": 0
+    },
+    "revisit": {
+      "tx": "0x33739a6820d3ca721ee200ba47d00c7095f830945f22b7ddcb7170ee96c31430",
+      "block": 24586,
+      "reason": 0,
+      "discount": 1000
+    }
+  },
+  "paid": {
+    "tx": "0xc0f9124bdeab1357f5982f4fde1cd2c14b5b3b00cb2785cbb3e08e74e3bd348c",
+    "coupon": 2,
+    "block": 24582
+  },
+  "holderBenefit": {
+    "tx": "0x749bb916096f23cfcc2603f8cbd36e1a5c110452742040a433ef7c9ea5cebe1f",
+    "coupon": 4,
+    "block": 24583
+  },
+  "verifiedAt": "2026-11-25T04:35:33.036Z",
+  "scope": "Testnet operator issued both coupons to a test holder. These receipts prove coupon logic, not PAYCO approval or GIWA ownership.",
+  "websocket": {
+    "tx": "0xe9b370652fe5a40f83efad6b1e1767d044aeb38ecb8ceb4a3d34a79ae560ad04",
+    "blockHash": "0xb39b35899be0591e4d493d0bd66ec69991bb4eee9afd8da1af557757f4cb5185",
+    "matchesHttp": true
+  }
+}

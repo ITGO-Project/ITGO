@@ -1,0 +1,30 @@
+{
+  "mechanism": "ITGO issuer verifies GIWA ownership and the specified Dojang attestation at a safe block before issuing on KCP. This is an application relay.",
+  "holder": "0x26473024a9118E8F39b1A0ce01AC726C36Dd0976",
+  "giwa": {
+    "chain": 91342,
+    "block": 42234676,
+    "hash": "0x316682910b35356137d311bf24f74203f0fde4720ffa1f4ef27fd1322a3e0aaf",
+    "units": "0x7608f3a34a751f41de0929a6062832f3b7b97fbd",
+    "token": "296447619027118258757406117959103873876",
+    "quantity": "100",
+    "scroll": "0xd5077b67dcb56cac8b270c7788fc3e6ee03f17b9",
+    "issuer": "0xaa92f8c143657dde575de430aecaea6ca91f2e6072339b16932d426895d8d678",
+    "verified": true
+  },
+  "kcp": {
+    "chain": 56357,
+    "contract": "0xfc2f6ac272dbc8aCFDA4f1A1dcdA3063a362CB91",
+    "campaign": 31,
+    "ref": "0x9df9c227fb76e4eaf548c7f69994460d8f7b7ba111f5b39761880a5df9e99cd1",
+    "tx": "0x6c1417c9778680af2c16edfbd31ecb05aa0b7b2eda7ed04107feeb6da0968090",
+    "block": 24587,
+    "blockHash": "0xf703187558b761e5bbf72696ba71f3766bc4a06193a1152b626dc08560352eab",
+    "coupon": "5",
+    "shop": 2
+  },
+  "repeat": {
+    "sameReference": true,
+    "issuanceEvents": 1
+  }
+}

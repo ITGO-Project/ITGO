@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { Action, Header, Notice, Sheet } from "./Shell";
+import { SettlementPanel } from "./Journey";
 import { MerchantCouponHistory, OrderLedger, Verification } from "./CouponRecords";
 import Scanner from "./Scanner";
 import {
@@ -362,6 +363,7 @@ export default function Merchant() {
                     <span>가게 성장 계획 {state.plan.length ? "보기" : "작성"}</span>
                     <ChevronRight size={16} />
                   </button>
+                  <SettlementPanel/>
                 </>
               )}
               {screen === "counter" && (

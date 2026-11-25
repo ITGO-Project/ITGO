@@ -1,0 +1,15 @@
+{
+  "source": "Simulated merchant approval, funded non-redeemable DEMO token. No PAYCO or production PG approval.",
+  "coupon_tx": "0xe9b370652fe5a40f83efad6b1e1767d044aeb38ecb8ceb4a3d34a79ae560ad04",
+  "verifiedAt": "2026-11-25T04:21:44.666Z",
+  "ref": "0xb506ad3e29ec7a5b85c36ff719b05821a7b69ac7f68d3980a89ea2b8cb2cb311",
+  "shop": 2,
+  "net": 5000,
+  "due": "2026-11-25T05:00:00.000Z",
+  "accepted": "0xc1cbb169f27a0b699c316370a48c99acde6c0688484984b56ed0ff37e98c1013",
+  "paid": null,
+  "recipient": "0x9b214c77Bf2ECe0e526B0Da0896437a3F8befcf2",
+  "chain": 56357,
+  "clearing": "0xcb394AC4D775C7f499F215943167ea483550fFE5",
+  "asset": "0xD850E2b7a2689ac15AcF78D222FB287C8e74F52A"
+}

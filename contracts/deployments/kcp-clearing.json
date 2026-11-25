@@ -1,0 +1,9 @@
+{
+  "chain": 56357,
+  "asset": "0xD850E2b7a2689ac15AcF78D222FB287C8e74F52A",
+  "operator": "0x77085fc784D8729BB8BA62b61e31B0Cb763624c1",
+  "coupon": "0xfc2f6ac272dbc8aCFDA4f1A1dcdA3063a362CB91",
+  "clearing": "0xcb394AC4D775C7f499F215943167ea483550fFE5",
+  "start": 24590,
+  "anchor": "0x921ba4e787a4adc8fe09fa83e4b8159090dee67743c4146bff64dc901e40c7f5"
+}

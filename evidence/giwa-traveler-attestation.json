@@ -1,0 +1,13 @@
+{
+  "chain": 91342,
+  "traveler": "0x874a32B2fB683501da8E1Aa0801DD052E33A8eEB",
+  "issuer": "0x63CCe2b569A7bC35895ee24306c1512fefc06121",
+  "funding": "0xa766a8799ed88aa7e540adfb84b73b3dcac5cd6958d5663a8fb04a6a21d525c6",
+  "issuance": "0xd465065e0bb7b5f4c3a14ad7be66ebdf3aff0abd266d67ff3cdeb021e2ac73ec",
+  "block": 42235224,
+  "blockHash": "0x0d41d21691aa5d83335ad365c37e112c2aff0571e09f3480769e76f12d4f08d8",
+  "uid": "0xab2d533607595acdda3e59a21d4606982741bb37a280881dec175f21ba9e31a3",
+  "feeWei": "1000000000000000",
+  "attesterId": "0xaa92f8c143657dde575de430aecaea6ca91f2e6072339b16932d426895d8d678",
+  "scroll": "0xd5077b67dcb56cac8b270c7788fc3e6ee03f17b9"
+}
