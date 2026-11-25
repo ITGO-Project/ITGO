@@ -9,6 +9,15 @@
 | KCP 테스트 자산 예치와 다음 정시의 가맹점 대금 이체 | [정산 영수증](kcp-clearing-testnet.json) |
 | 이전 GIWA 모집의 보유 권리와 보유자용 쿠폰 | [기존 권리와 지급](giwa-journey-testnet.json) · [동일 지갑의 KCP 쿠폰](giwa-kcp-revisit.json) |
 
+광안리 카페의 테스트 정산일은 2026년 11월 25일입니다. 두 주문 모두 6,000원에서 1,000원을 할인했습니다. ITGO가 주문별 5,000 DEMO를 예치했고, 정산 영수증에서 카페 지갑으로의 ERC-20 이체를 확인했습니다. 시간은 한국 시각입니다.
+
+| 주문 | 쿠폰 사용 | 가맹점 지급 | 소요 시간 |
+| --- | --- | --- | --- |
+| 관광패스 쿠폰 7번 | 13:20:12 | [14:00:07 · 5,000 DEMO](https://explorer-test.avax.network/monthlygol/tx/0xad1d2441350f7d97b7ca2b16e4b7deed593655fcb675b0a689e66c2b759b145d) | 39분 55초 |
+| 투자자 재방문 쿠폰 9번 | 13:27:23 | [14:00:09 · 5,000 DEMO](https://explorer-test.avax.network/monthlygol/tx/0xff9ac09bd409edae64ddb7a0ed90448a026023b5b58c03580b8e06d2591584c3) | 32분 46초 |
+
+각 쿠폰을 새 주문에 다시 제시한 두 건은 할인이 0원이었고 가맹점 지급 목록에서도 제외됐습니다. [주문별 사용·거절·정산 영수증](public-service-journey.json)
+
 [55초 데모](ITGO-55s.mp4) · [앱 화면만](ITGO-phone-screen-55s.mp4) · [자막 칸만](ITGO-caption-strip-55s.mp4) · [한국어 자막 원문](../tools/demo.ko.srt) · [마지막 7초](ITGO-last-7s.mp4) · [두 주문의 DB 행과 원본 EVM 영수증](receipt.json)
 
 11월 25일 07:44 KST에 녹화 증빙을 저장했습니다. GitHub에서 새로 빌드한 앱을 별도 PostgreSQL과 새 Anvil 체인에서 실행했고, 여행자와 카페 직원 화면으로 같은 쿠폰의 두 주문을 확인했습니다. [앱 빌드에 사용한 버전](https://github.com/ITGO-Project/ITGO/commit/f7dec98b4c2742e863343f8a0adc23b49cfdc526)

@@ -11,31 +11,30 @@ export async function syncSettlements(db, chain) {
   try {
     if (!(await session.query("select pg_try_advisory_lock(45290271) as locked")).rows[0].locked)
       return;
-    const currentBlock = await chain.p.getBlock("latest");
+    // An idle public subnet does not advance its tip. The contract checks the block timestamp on payout.
+    const cutoff = chain.config.chain === 56357
+      ? Math.floor(Date.now() / 1000) - 3
+      : (await chain.p.getBlock("latest")).timestamp;
     const rows = (
       await session.query(
         `
-      select r.shop,r.order_id,r.gross-r.discount as net,r.tx from redemption r
-      left join merchant_clearing c on (r.shop,r.order_id)=(c.shop,c.order_id)
-      where r.reason=0 and r.gross>r.discount and r.shop=any($2::integer[])
-      and (c.ref is null or (c.paid_tx is null and c.due<=to_timestamp($1)))
-      order by r.created limit 25
+      select shop,order_id,net,tx from (
+        select r.shop,r.order_id,r.gross-r.discount as net,r.tx,r.created,
+               row_number() over(partition by r.shop order by r.created,r.order_id) as position
+        from redemption r left join merchant_clearing c on (r.shop,r.order_id)=(c.shop,c.order_id)
+        where r.reason=0 and r.gross>r.discount
+        and (c.ref is null or (c.paid_tx is null and c.due<=to_timestamp($1)))
+      ) pending where position<=25 order by created,order_id
     `,
-        [
-          chain.config.chain === 56357
-            ? Math.max(currentBlock.timestamp, Math.floor(Date.now() / 1000) - 3)
-            : currentBlock.timestamp,
-          (
-            await Promise.all(
-              [1, 2, 3].map(async (shop) =>
-                BigInt(await chain.merchant(shop)) !== 0n ? shop : null
-              )
-            )
-          ).filter(Boolean),
-        ]
+        [cutoff]
       )
     ).rows;
+    const registered = new Map();
     for (const row of rows) {
+      if (!registered.has(row.shop)) {
+        registered.set(row.shop, BigInt(await chain.merchant(row.shop)) !== 0n);
+      }
+      if (!registered.get(row.shop)) continue;
       const ref = id("itgo:pos:v1:" + row.shop + ":" + row.order_id);
       const data = await chain.record(row.tx, { ref, net: row.net, shop: row.shop });
       await session.query(

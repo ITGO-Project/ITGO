@@ -55,15 +55,21 @@ const traveler = await browser.newContext({
 });
 const terminal = await browser.newContext();
 async function api(ctx, path, body) {
-  const response = await ctx.request.fetch(site + "/api" + path, {
-    method: body === undefined ? "GET" : "POST",
-    data: body,
-    headers: { "X-ITGO-Request": "1", Origin: site },
-    timeout: 30000,
-  });
-  const text = await response.text();
-  const json = text ? JSON.parse(text) : {};
-  return { status: response.status(), data: json };
+  const read = body === undefined;
+  for (let attempt = 0; ; attempt++) {
+    const response = await ctx.request.fetch(site + "/api" + path, {
+      method: read ? "GET" : "POST",
+      data: body,
+      headers: { "X-ITGO-Request": "1", Origin: site },
+      timeout: 30000,
+    });
+    if (read && attempt < 3 && [429, 502, 503, 504].includes(response.status())) {
+      await delay(1000 * (attempt + 1));
+      continue;
+    }
+    const text = await response.text();
+    return { status: response.status(), data: text ? JSON.parse(text) : {} };
+  }
 }
 try {
   assert.equal((await rpc.getNetwork()).chainId, 91342n);
@@ -292,6 +298,15 @@ try {
       );
     });
     entry.activityTx = anchor.destination_tx;
+    const shopProof = (await api(terminal, "/merchant/proof/" + entry.order)).data;
+    const applied = shopProof.history.filter((order) => order.verified && order.reason === 0);
+    assert.equal(applied.length, 1);
+    assert.equal(applied[0].order_id, entry.order);
+    const rejected = shopProof.history.find((order) => order.verified && order.reason === 5 && order.discount === 0);
+    assert(rejected);
+    const retry = (await api(terminal, "/merchant/proof/" + rejected.order_id)).data;
+    assert(retry.verified && retry.receipt.tx === entry.repeat);
+    entry.repeatOrder = rejected.order_id;
   }
   const payments = (await api(terminal, "/merchant/settlements")).data.payments;
   const activity = await api(traveler, "/growth/activity");
@@ -305,6 +320,8 @@ try {
     const deployment = await loadFile("contracts/deployments/kcp-clearing.json");
     for (const name of ["first", "revisit"]) {
       const entry = result[name];
+      assert.equal(payments.filter((payment) => payment.token === entry.token).length, 1);
+      assert(!payments.some((payment) => payment.order_id === entry.repeatOrder));
       const row = payments.find((v) => v.order_id === entry.order);
       assert(row && row.net === 5000 && row.accepted_tx);
       const clearing = { net: row.net, due: row.due, accepted: row.accepted_tx, paid: row.paid_tx };
@@ -338,6 +355,7 @@ try {
 
 async function verifyTransfer(provider, deployment, entry, clearing) {
   const abi = new Interface([
+    "event Accepted(bytes32 indexed ref,uint256 indexed shop,address recipient,uint256 amount,uint64 due)",
     "event Paid(bytes32 indexed ref,address indexed recipient,uint256 amount)",
     "event Transfer(address indexed from,address indexed to,uint256 value)",
   ]);
@@ -349,13 +367,17 @@ async function verifyTransfer(provider, deployment, entry, clearing) {
     return { tx, time: block.timestamp };
   }
   const [use, accepted, payout] = await Promise.all([entry.receipt, clearing.accepted, clearing.paid].map(inBlock));
-  const eventsAt = (address) => payout.tx.logs
+  const eventsAt = (receipt, address) => receipt.logs
     .filter((log) => log.address.toLowerCase() === address.toLowerCase())
     .map((log) => abi.parseLog(log));
   const reference = id("itgo:pos:v1:2:" + entry.order);
-  const paid = eventsAt(deployment.clearing).find((event) => event?.name === "Paid" && event.args.ref === reference);
+  const reserve = eventsAt(accepted.tx, deployment.clearing).find((event) => event?.name === "Accepted" && event.args.ref === reference);
+  assert(reserve && reserve.args.shop === 2n && reserve.args.amount === BigInt(clearing.net));
+  assert.equal(Number(reserve.args.due) * 1000, Date.parse(clearing.due));
+  const paid = eventsAt(payout.tx, deployment.clearing).find((event) => event?.name === "Paid" && event.args.ref === reference);
   assert(paid && paid.args.amount === BigInt(clearing.net));
-  const transfer = eventsAt(deployment.asset).find((event) =>
+  assert.equal(paid.args.recipient, reserve.args.recipient);
+  const transfer = eventsAt(payout.tx, deployment.asset).find((event) =>
     event?.name === "Transfer" && event.args.from.toLowerCase() === deployment.clearing.toLowerCase()
     && event.args.to === paid.args.recipient && event.args.value === paid.args.amount);
   assert(transfer && accepted.time >= use.time && payout.time * 1000 >= Date.parse(clearing.due));

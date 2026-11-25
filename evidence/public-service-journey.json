@@ -16,7 +16,8 @@
     "discount": 1000,
     "repeat": "0x5412b69d3d85e33139d7f1f94245702fa058fdbf018264da75148b830b42022c",
     "repeatDiscount": 0,
-    "activityTx": "0x3d22c48a8910ce42cb2f74f179d48ba07bc6f6df612e6af6fd3252fe451b9bd2"
+    "activityTx": "0x3d22c48a8910ce42cb2f74f179d48ba07bc6f6df612e6af6fd3252fe451b9bd2",
+    "repeatOrder": "1c603ee0-c811-49b9-a4df-633b842b6639"
   },
   "participation": "0x9dcdea031255b17a8c053c95a95acb162a52210024d25b16572a8dec9557248a",
   "rights": {
@@ -36,18 +37,31 @@
     "discount": 1000,
     "repeat": "0xace87b29ad192f49cadaea69466868fd184365505fdb68daa81cfea906b7cb8c",
     "repeatDiscount": 0,
-    "activityTx": "0x9d56e36f5aa900164d4c146251543916f39c4882742a2b6eb8b01aca1aeabbbb"
+    "activityTx": "0x9d56e36f5aa900164d4c146251543916f39c4882742a2b6eb8b01aca1aeabbbb",
+    "repeatOrder": "6afffcb8-9af5-4332-b573-e54534a9888d"
   },
   "firstClearing": {
     "net": 5000,
     "due": "2026-11-25T05:00:00.000Z",
     "accepted": "0xe86a2cdf0079d04d709c9a44259fcb40cd625c43a3036eed816fcd1126ad7e97",
-    "paid": null
+    "paid": "0xad1d2441350f7d97b7ca2b16e4b7deed593655fcb675b0a689e66c2b759b145d",
+    "recipient": "0x9b214c77Bf2ECe0e526B0Da0896437a3F8befcf2",
+    "asset": "0xD850E2b7a2689ac15AcF78D222FB287C8e74F52A",
+    "couponUsedAt": "2026-11-25T04:20:12.000Z",
+    "escrowAcceptedAt": "2026-11-25T04:20:55.000Z",
+    "paidAt": "2026-11-25T05:00:07.000Z",
+    "secondsFromCouponUse": 2395
   },
   "revisitClearing": {
     "net": 5000,
     "due": "2026-11-25T05:00:00.000Z",
     "accepted": "0x411160d77008a9bf2f89efb129d1c2d4fb1b971f1d82b8a81dddcf765ce063f1",
-    "paid": null
+    "paid": "0xff9ac09bd409edae64ddb7a0ed90448a026023b5b58c03580b8e06d2591584c3",
+    "recipient": "0x9b214c77Bf2ECe0e526B0Da0896437a3F8befcf2",
+    "asset": "0xD850E2b7a2689ac15AcF78D222FB287C8e74F52A",
+    "couponUsedAt": "2026-11-25T04:27:23.000Z",
+    "escrowAcceptedAt": "2026-11-25T04:30:03.000Z",
+    "paidAt": "2026-11-25T05:00:09.000Z",
+    "secondsFromCouponUse": 1966
   }
 }
