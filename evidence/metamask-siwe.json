@@ -1,0 +1,14 @@
+{
+  "client": "Official MetaMask Chrome 13.58.0",
+  "method": "SIWE personal_sign",
+  "origin": "http://127.0.0.1:13118",
+  "wallet": "0xC3E9399280bF7a9FA2D3a31D53bAe124aE278006",
+  "verified": 200,
+  "checkedAt": "2026-11-25T05:10:11.422Z",
+  "gasSpent": "0",
+  "source": "https://github.com/MetaMask/metamask-extension/releases/tag/v13.58.0",
+  "messageHash": "0xbac229b7efa727e81188cdbba9f21f6774b647fa6bae836816213f16bee988b7",
+  "recoveredSigner": "0xC3E9399280bF7a9FA2D3a31D53bAe124aE278006",
+  "replayStatus": 401,
+  "accountScope": "Separate gas-free extension QA wallet"
+}

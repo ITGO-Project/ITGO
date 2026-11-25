@@ -4,6 +4,7 @@
 
 | 확인할 장면 | 검증 자료 |
 | --- | --- |
+| 공식 MetaMask 확장에서 ITGO에 로그인하고 같은 서명을 다시 제출한 결과 | [SIWE 서명자 대조와 재사용 거절](metamask-siwe.json) |
 | 신규 여행자의 지갑 로그인, 테스트 결제, 카페 쿠폰 사용과 재사용 거절 | [실행 결과와 거래 해시](public-service-journey.json) |
 | GIWA 공식 테스트 발급자의 Dojang, 새 투자 권리 발행, KCP 재방문 쿠폰 | [증명 발급](giwa-traveler-attestation.json) · [모집 계약](giwa-offering-deployment.json) · [같은 여행자의 두 번째 방문](public-service-journey.json) |
 | KCP 테스트 자산 예치와 다음 정시의 가맹점 대금 이체 | [정산 영수증](kcp-clearing-testnet.json) |
