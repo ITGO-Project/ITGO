@@ -12,6 +12,13 @@ BEGIN
 END $$;
 DO $$
 BEGIN
+    IF to_regclass('public.merchant_funding') IS NOT NULL THEN
+        GRANT SELECT ON merchant_funding, merchant_funding_decision TO itgo;
+        GRANT INSERT (id,shop,purpose,amount) ON merchant_funding TO itgo;
+    END IF;
+END $$;
+DO $$
+BEGIN
     IF to_regclass('public.wallet_session') IS NOT NULL THEN
         GRANT SELECT, INSERT, DELETE ON wallet_session, login_challenge TO itgo;
         GRANT SELECT, INSERT, UPDATE ON pass_checkout, growth_application TO itgo;

@@ -1984,3 +1984,61 @@ summary {
 .brand-giwa img, .brand-avalanche img, .brand-dojang img, .brand-metamask img { width:22px; }
 .coupon-history > .provider-line { margin-bottom:9px; }
 .journey-address { overflow-wrap:anywhere; }
+
+.trip-report .title-block { margin-bottom: 16px; }
+.report-kicker, .funding-snapshot, .visit-more { display: flex; align-items: center; gap: 8px; }
+.report-kicker { justify-content: space-between; min-height: 25px; }
+.report-kicker select { max-width: 64%; min-height: 36px; border: 1px solid var(--line); border-radius: 9px; background: white; color: var(--ink); padding: 4px 7px; font: inherit; font-size: 13px; }
+.trip-report .trip-dateline { font-size: 13px; margin: 10px 0 4px; color: var(--muted); }
+.trip-report .title-block h1 { line-height: 1.18; margin-top: 6px; }
+.trip-album { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; border-radius: 20px; overflow: hidden; }
+.trip-album[data-layout="1"] { grid-template-columns: 1fr; }
+.trip-album[data-layout="3"] figure:first-child { grid-row: span 2; }
+.trip-album figure { margin: 0; min-width: 0; position: relative; aspect-ratio: 1.65; overflow: hidden; }
+.trip-album[data-layout="3"] figure:first-child { aspect-ratio: auto; }
+.trip-album img { width: 100%; height: 100%; object-fit: cover; }
+.trip-album figcaption { position: absolute; inset: auto 0 0; padding: 16px 9px 8px; background: linear-gradient(transparent,rgba(0,0,0,.69)); color: white; font-size: 12px; font-weight: 700; }
+.trip-savings { font-size: clamp(21px,4.2vw,29px); margin: 19px 0; letter-spacing: -.045em; }
+.trip-savings b { color: var(--deep); }
+.section-caption { font-size: 15px; margin-bottom: 8px; }
+.visit-entry { background: white; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin-bottom: 10px; }
+.visit-entry .visit-card { width: 100%; margin: 0; border: 0; background: transparent; padding: 12px 14px; }
+.visit-entry .visit-card > img { width: 54px; height: 54px; border-radius: 12px; }
+.visit-entry .link-row { width: 100%; margin: 0; border: 0; border-radius: 0; border-top: 1px solid var(--line); background: #f6f9ff; color: var(--deep); padding: 12px 14px; font-size: 14px; }
+.visit-more { margin-left: auto; gap: 2px; }
+.trip-empty { padding: 24px; }
+.trip-empty > svg { color: var(--blue); margin-bottom: 12px; }
+.trip-empty p { color: var(--muted); margin: 8px 0 16px; }
+.merchant-insights { display: grid; gap: 14px; margin-top: 16px; align-items: start; }
+.merchant-insights { scroll-margin-top: 80px; }
+.insights-shortcut { display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 42px; color: var(--deep); font-weight: 650; font-size: 14px; text-decoration: none; }
+.merchant-insights .card { margin: 0; min-width: 0; }
+.merchant-volume h2, .funding-card h2 { font-size: 19px; }
+.volume-number { font-size: 31px; font-weight: 780; line-height: 1.3; margin: 9px 0; }
+.volume-number > span, .volume-number > small { font-size: 19px; }
+.volume-bars { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px; }
+.volume-bars button { display: grid; justify-items: center; gap: 7px; padding: 5px 0; border: 0; background: transparent; color: var(--muted); font-size: 12px; }
+.volume-track { width: min(72%,46px); height: 55px; display: flex; align-items: flex-end; }
+.volume-track i { width: 100%; display: block; border-radius: 5px 5px 0 0; background: #b9c9e9; }
+.volume-bars [aria-pressed="true"] { color: var(--deep); font-weight: 750; }
+.volume-bars [aria-pressed="true"] i { background: var(--blue); }
+.quarter-compare { font-size: 13px; color: var(--muted); margin-top: 12px; }
+.quarter-compare strong { margin-left: 7px; color: var(--deep); }
+.funding-status { background: var(--pale); color: var(--deep); border-radius: 20px; padding: 4px 9px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.funding-terms { margin: 12px 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.funding-terms span, .funding-detail > p { color: var(--muted); font-size: 14px; }
+.funding-timeline { list-style: none; display: grid; grid-template-columns: repeat(4,1fr); padding: 0; margin: 21px 0; }
+.funding-timeline li { position: relative; display: grid; justify-items: center; align-content: start; gap: 7px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.funding-timeline li:not(:last-child)::before { content: ""; position: absolute; top: 10px; left: 50%; width: 100%; height: 2px; background: var(--line); }
+.funding-timeline li.complete:not(:last-child)::before { background: #a9c3fc; }
+.funding-timeline i { display: grid; place-items: center; z-index: 1; width: 22px; height: 22px; border-radius: 50%; background: #e4eaf3; font: inherit; }
+.funding-timeline .current, .funding-timeline .complete { color: var(--deep); }
+.funding-timeline .current i { color: var(--deep); background: white; border: 2px solid var(--blue); }
+.funding-timeline .complete i { color: white; background: var(--blue); }
+.funding-card .action { width: 100%; margin: 0; }
+.funding-detail h3 { margin: 15px 0 4px; overflow-wrap: anywhere; }
+.funding-snapshot { justify-content: space-between; flex-wrap: wrap; padding: 13px; font-size: 13px; border-radius: 12px; background: var(--wash); }
+.funding-consent { font-size: 13px; line-height: 1.55; color: var(--muted); margin: 12px 0; }
+@media (min-width: 760px) {
+  .merchant-insights { grid-template-columns: 1fr 1fr; }
+}

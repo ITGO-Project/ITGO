@@ -44,6 +44,9 @@ export type Ticket = {
   gross: number | null;
   saved: number | null;
   used_at: string | null;
+  funding_purpose?: string | null;
+  funding_target?: number | null;
+  funding_url?: string | null;
 };
 export type Pass = {
   kind: "free" | "paid" | "holder";
@@ -53,6 +56,8 @@ export type Pass = {
   tx: string;
   block_no: number;
   issued: string;
+  cover?: string;
+  cover_alt?: string;
 };
 export type Wallet = {
   passes: Pass[];
@@ -78,6 +83,15 @@ export type Dashboard = {
   totals: { uses: number; rejected: number; gross: number; discount: number };
   logs: Entry[];
   plan: { purpose: string; amount: number }[];
+  months?: MerchantMonth[];
+  funding?: Funding[];
+};
+export type MerchantMonth = { month: string; uses: number; this_quarter: number; last_quarter: number };
+export type FundingStage = "screening" | "review" | "structuring" | "recruiting" | "declined" | "closed";
+export type Funding = {
+  id: string; purpose: string; amount: number; stage: FundingStage; submitted: string;
+  confirmed_orders: number; confirmed_gross: number;
+  decisions: { stage: FundingStage; recorded: string }[];
 };
 export type LedgerRecord = {
   verified: boolean;

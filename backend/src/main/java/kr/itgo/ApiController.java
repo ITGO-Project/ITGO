@@ -16,18 +16,21 @@ class ApiController {
   record Reservation(int shop, LocalDate day, int persons) {}
 
   record Plan(String purpose, long amount) {}
+  record FundingRequest(UUID id, String purpose, long amount) {}
 
   private final TravelService travel;
   private final TerminalService terminal;
   private final Access access;
   private final CouponLedger ledger;
+  private final MerchantFunding funding;
 
   ApiController(
-      TravelService travel, TerminalService terminal, Access access, CouponLedger ledger) {
+      TravelService travel, TerminalService terminal, Access access, CouponLedger ledger, MerchantFunding funding) {
     this.travel = travel;
     this.terminal = terminal;
     this.access = access;
     this.ledger = ledger;
+    this.funding = funding;
   }
 
   @GetMapping("/health")
@@ -113,6 +116,13 @@ class ApiController {
   Map<String, Object> plan(@RequestBody Plan plan, HttpServletRequest req) {
     int shop = access.shop(req);
     terminal.plan(shop, plan.purpose(), plan.amount());
+    return terminal.dashboard(shop);
+  }
+
+  @PostMapping("/merchant/funding")
+  Map<String, Object> apply(@RequestBody FundingRequest body, HttpServletRequest req) {
+    int shop = access.shop(req);
+    funding.submit(shop, body.id(), body.purpose(), body.amount());
     return terminal.dashboard(shop);
   }
 }

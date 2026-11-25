@@ -25,7 +25,8 @@ import ProductPhoto from "./ProductPhoto";
 import CouponTicket, { CouponIdentity, CouponValue, UsedCheck } from "./CouponTicket";
 import { IssuanceRecord, TravelerRecord } from "./CouponRecords";
 import { Action, Header, Notice, Sheet } from "./Shell";
-import { GrowthCard, PayButton, disconnected, describe, type Connection } from "./Journey";
+import { PayButton, disconnected, describe, type Connection } from "./Journey";
+import TripReport from "./TripReport";
 import { metamask, signIn } from "@/lib/metamask";
 import {
   api,
@@ -208,9 +209,6 @@ export default function Traveler() {
   const stops = catalog.stops.filter((s) => s.course === course?.id);
   const filtered = catalog.courses.filter((c) => theme === "전체" || c.theme.includes(theme));
 
-  const used = wallet.tickets.filter((t) => t.state === "used");
-  const saved = used.reduce((n, t) => n + (t.saved || 0), 0);
-  const active = wallet.tickets.filter((t) => t.state === "available").length;
   const chooseTheme = (t: string) => {
     setTheme(t);
     const pool = catalog.courses.filter((c) => t === "전체" || c.theme.includes(t));
@@ -411,7 +409,6 @@ export default function Traveler() {
                       </button>
                     ))}
                   </div>
-                  <small className="hint">음식과 상품은 가게에서 따로 결제해요.</small>
                   <PayButton course={course.id} price={course.premium_price} name={course.name}
                     connection={connection} login={login}
                     claimed={wallet.passes.some(p=>p.course===course.premium_course)}
@@ -436,7 +433,6 @@ export default function Traveler() {
                 <div className="title-block">
                   <span className="eyebrow">나의 여행</span>
                   <h1>내 패스</h1>
-                  <p>매장에서 쿠폰 QR을 보여주세요.</p>
                 </div>
                 {wallet.passes.length === 0 ? (
                   <div className="empty">
@@ -522,59 +518,10 @@ export default function Traveler() {
               </section>
             )}
             {view === "report" && (
-              <section className="content narrow">
-                <div className="title-block">
-                  <span className="eyebrow">여행 리포트</span>
-                  <h1>부산 여행, 이렇게 다녀왔어요</h1>
-                </div>
-                <div className="report-feature">
-                  <BookOpen size={25} />
-                  <span>쿠폰으로 아낀 금액</span>
-                  <strong>{won(saved)}</strong>
-                  <p>
-                    가게 {new Set(used.map((t) => t.shop)).size}곳 이용 · 남은 쿠폰 {active}장
-                  </p>
-                </div>
-                <section className="card">
-                  <h2>방문한 가게</h2>
-                  {used.length ? (
-                    used.map((t) => (
-                      <button
-                        key={t.token}
-                        className="visit-card"
-                        onClick={(event) => {
-                          ticketOpener.current = event.currentTarget;
-                          setDetail(t);
-                        }}
-                      >
-                        <ProductPhoto src={t.venue_photo} alt={t.venue_alt} sizes="110px" />
-                        <span>
-                          <small>
-                            <MapPin size={13} />
-                            {t.area} · {day(t.used_at!)}
-                          </small>
-                          <b>{t.name}</b>
-                          <span>{t.benefit}</span>
-                        </span>
-                        <ChevronRight size={16} />
-                      </button>
-                    ))
-                  ) : (
-                    <p className="muted">쿠폰을 사용하면 이곳에 방문 기록이 남아요.</p>
-                  )}
-                </section>
-                <GrowthCard address={connection.address} login={login} onReward={()=>{void refresh();setPage("wallet");}}/>
-                {wallet.reservations.length > 0 && (
-                  <section className="card">
-                    <h2>방문 예약</h2>
-                    {wallet.reservations.map((r) => (
-                      <p key={r.id}>
-                        {r.name} · {String(r.visit_day).slice(0, 10)} · {r.guests}명
-                      </p>
-                    ))}
-                  </section>
-                )}
-              </section>
+              <TripReport wallet={wallet} catalog={catalog} preferredCourse={selected} address={connection.address}
+                login={login} onReward={()=>{void refresh();setPage("wallet");}}
+                onExplore={()=>setPage("explore")} onWallet={()=>setPage("wallet")}
+                onReceipt={(ticket,trigger)=>{ticketOpener.current=trigger;setDetail(ticket);}}/>
             )}
             {error && !detail && !reservation && <Notice>{error}</Notice>}
           </>
@@ -757,7 +704,6 @@ export default function Traveler() {
                     <summary>직원용 입력 코드</summary>
                     <code data-testid="presentation-code">{qr.code}</code>
                   </details>
-                  <p className="hint">직원이 할인을 적용하면 이 화면에 사용 내역이 떠요.</p>
                 </>
               ) : (
                 <>
@@ -812,7 +758,7 @@ export default function Traveler() {
                   onClick={() => {
                     setDetail(null);
                     setQr(null);
-                    setPage("report");
+                    setPage("report", detail.course);
                   }}
                 >
                   여행 기록 보기

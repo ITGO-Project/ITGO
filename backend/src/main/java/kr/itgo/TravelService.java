@@ -53,7 +53,7 @@ class TravelService {
         "passes",
         db.queryForList(
             """
-            select p.id,p.course,c.name,c.kind,p.tx,p.block_no,p.issued from pass p join course c on c.id=p.course
+            select p.id,p.course,c.name,c.kind,c.cover,c.cover_alt,p.tx,p.block_no,p.issued from pass p join course c on c.id=p.course
             where p.guest=? order by issued desc\
             """,
             guest),
@@ -64,9 +64,11 @@ class TravelService {
               case when st.discount_override is null then s.benefit else to_char(st.discount_override,'FM999,999') || '원 할인' end as benefit,
               s.minimum,coalesce(st.discount_override,s.discount) as discount,t.expires,
               case when r.id is not null then 'used' when t.expires<=now() then 'expired' else 'available' end as state,
-              r.tx as use_tx,r.gross,r.discount as saved,r.created as used_at
+              r.tx as use_tx,r.gross,r.discount as saved,r.created as used_at,
+              f.purpose as funding_purpose,f.amount as funding_target,f.product_url as funding_url
             from ticket t join pass p on p.id=t.pass join shop s on s.id=t.shop
             left join redemption r on r.token=t.token and r.reason=0
+            left join merchant_funding f on f.shop=s.id and f.stage='recruiting' and r.id is not null
             join stop st on st.course=p.course and st.shop=s.id
             where p.guest=? order by p.issued desc,st.seq\
             """,

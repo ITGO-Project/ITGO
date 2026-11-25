@@ -9,7 +9,6 @@ import {
   ClipboardCheck,
   Clock3,
   FileText,
-  Landmark,
   LayoutDashboard,
   LockKeyhole,
   LogOut,
@@ -22,6 +21,7 @@ import {
 } from "lucide-react";
 import { Action, Header, Notice, Sheet } from "./Shell";
 import { SettlementPanel } from "./Journey";
+import { MonthlyOrders, FundingCard } from "./MerchantReview";
 import { MerchantCouponHistory, OrderLedger, Verification } from "./CouponRecords";
 import Scanner from "./Scanner";
 import {
@@ -62,6 +62,17 @@ export default function Merchant() {
   const [planOpen, setPlanOpen] = useState(false),
     [purpose, setPurpose] = useState(""),
     [target, setTarget] = useState("");
+  const applicationId = useRef("");
+  const validTerms = purpose.trim().length >= 2 && Number.isSafeInteger(Number(target))
+    && Number(target) >= 10000 && Number(target) <= 1000000000;
+  function openPlan() {
+    const terms = state?.funding?.[0] ?? state?.plan[0];
+    setPurpose(terms?.purpose ?? "");
+    setTarget(terms ? String(terms.amount) : "");
+    applicationId.current = crypto.randomUUID();
+    setError("");
+    setPlanOpen(true);
+  }
   useEffect(() => {
     if (screen === "counter" && scanned) amountInput.current?.focus();
     if (screen === "result") resultTitle.current?.focus();
@@ -87,6 +98,22 @@ export default function Merchant() {
     setScreen(s);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
+  function closeTerminal() {
+    setState(null);
+    setPin("");
+    setPlanOpen(false);
+    setPurpose("");
+    setTarget("");
+    applicationId.current = "";
+    setOrder(null);
+    setResult(null);
+    setProof(null);
+    setUsedOrders([]);
+    setCode("");
+    setGross("");
+    setScanned(false);
+    go("home");
+  }
   async function run(fn: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -95,8 +122,7 @@ export default function Merchant() {
       await fn();
     } catch (e) {
       if (e instanceof ApiError && e.status === 401 && state) {
-        setState(null);
-        setPin("");
+        closeTerminal();
       }
       setError(e instanceof Error ? e.message : "연결을 확인해 주세요.");
     } finally {
@@ -266,7 +292,6 @@ export default function Merchant() {
                         {state.shop.area} · 가맹점
                       </span>
                       <h1>{state.shop.name}</h1>
-                      <p>우리 가게의 관광패스 이용 현황이에요.</p>
                     </div>
                     <button
                       className="icon"
@@ -274,11 +299,7 @@ export default function Merchant() {
                       onClick={() =>
                         void run(async () => {
                           await api("/merchant/logout", {});
-                          setState(null);
-                          setOrder(null);
-                          setResult(null);
-                          setProof(null);
-                          setCode("");
+                          closeTerminal();
                         })
                       }
                     >
@@ -311,6 +332,7 @@ export default function Merchant() {
                         <ScanLine size={18} />
                         쿠폰 QR 확인
                       </Action>
+                      <a className="insights-shortcut" href="#store-insights">거래 실적·성장 자금 신청 <ChevronRight size={15}/></a>
                     </div>
                     <section className="card history">
                       <div className="section-heading">
@@ -351,19 +373,13 @@ export default function Merchant() {
                       )}
                     </section>
                   </div>
-                  <button
-                    className="link-row"
-                    onClick={() => {
-                      setPurpose(state.plan[0]?.purpose || "");
-                      setTarget(state.plan.length ? String(state.plan[0].amount) : "");
-                      setPlanOpen(true);
-                    }}
-                  >
-                    <Landmark size={18} />
-                    <span>가게 성장 계획 {state.plan.length ? "보기" : "작성"}</span>
-                    <ChevronRight size={16} />
-                  </button>
                   <SettlementPanel/>
+                  <div className="merchant-insights" id="store-insights" tabIndex={-1}>
+                    {state.months && <MonthlyOrders months={state.months}/>}
+                    {state.funding
+                      ? <FundingCard app={state.funding[0]} draft={state.plan[0]} edit={openPlan}/>
+                      : <Action secondary onClick={openPlan}>가게 성장 계획 {state.plan[0] ? "보기" : "작성"}</Action>}
+                  </div>
                 </>
               )}
               {screen === "counter" && (
@@ -655,7 +671,7 @@ export default function Merchant() {
               )}
               {error && !planOpen && screen !== "counter" && <Notice>{error}</Notice>}
               {planOpen && (
-                <Sheet title="가게 성장 계획" onClose={() => setPlanOpen(false)}>
+                <Sheet title="가게 성장 계획" onClose={() => {if (!busy) setPlanOpen(false);}}>
                   <span className="eyebrow">
                     <Store size={13} />
                     {state.shop.name}
@@ -683,10 +699,6 @@ export default function Merchant() {
                       <dd>{won(state.totals.gross)}</dd>
                     </div>
                   </dl>
-                  <p className="muted">
-                    이용 실적과 함께 가게의 다음 계획을 보관해요. 금융 심사를 받으려면 별도 신청이
-                    필요해요.
-                  </p>
                   <label className="field">
                     어디에 사용할 예정인가요?
                     <textarea
@@ -699,14 +711,28 @@ export default function Merchant() {
                     필요 금액 (원)
                     <input
                       inputMode="numeric"
+                      maxLength={10}
                       value={target}
                       onChange={(e) => setTarget(e.target.value.replace(/[^0-9]/g, ""))}
                     />
                   </label>
                   {error && <Notice>{error}</Notice>}
+                  {state.funding && <>
+                  <p className="funding-consent">제출한 신청서는 수정할 수 없어요. 확인된 쿠폰 거래 실적을 심사 참고 자료로 함께 제출해요.</p>
+                  <Action busy={busy} disabled={!validTerms}
+                    onClick={() => void run(async () => {
+                      setState(await api<Dashboard>("/merchant/funding", {
+                        id: applicationId.current, purpose, amount: Number(target),
+                      }));
+                      setPlanOpen(false);
+                    })}>
+                    성장 자금 신청서 제출
+                  </Action>
+                  </>}
                   <Action
+                    secondary
                     busy={busy}
-                    disabled={purpose.trim().length < 2 || Number(target) < 10000}
+                    disabled={!validTerms}
                     onClick={() =>
                       void run(async () => {
                         setState(

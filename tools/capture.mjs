@@ -352,13 +352,13 @@ try {
   await owner.getByRole("combobox").selectOption("1");
   await owner.getByLabel("매장 접근 키").fill(await key("grill-key"));
   await btn(owner, "매장 열기").click();
-  await owner.getByRole("button", { name: /가게 성장 계획/ }).click();
+  await owner.getByRole("button", { name: /성장 자금 신청하기|작성한 신청서 보기/ }).click();
   await owner
     .getByLabel("어디에 사용할 예정인가요?")
     .fill("두 번째 매장을 열기 위한 주방 공간과 설비를 준비합니다.");
   await owner.getByLabel("필요 금액 (원)").fill("30000000");
   await btn(owner, "초안 저장").click();
-  await owner.getByRole("button", { name: /가게 성장 계획 보기/ }).click();
+  await owner.getByRole("button", { name: "작성한 신청서 보기" }).click();
   await owner.getByRole("heading", { name: "가게 성장 계획" }).waitFor();
   await shot(owner, "growth-plan");
   await ownerContext.close();

@@ -138,7 +138,6 @@ export function PayButton({
           <div className="journey-copy">
             <div className="provider-line"><Brand name="payco" /> <span>결제 수단</span></div>
             <h3>{name}</h3>
-            <p>매장에서 주문할 음식과 상품은 현장에서 따로 결제해요.</p>
             <div className="journey-pair">
               <span>패스 이용료</span>
               <strong>{won(order.amount)}</strong>
@@ -263,7 +262,6 @@ export function GrowthCard({
           <div className="journey-copy">
             <div className="provider-line"><Brand name="giwa" /><span>가게 성장에 참여하기</span></div>
             <h3>바다 앞 카페에 다시 올 이유</h3>
-            <p>가게를 찾은 손님들의 쿠폰 이용 기록을 보고 성장 계획을 살펴보세요.</p>
             {activity && (
               <details className="journey-proof">
                 <summary>쿠폰 사용 내역 {activity.uses}건</summary>

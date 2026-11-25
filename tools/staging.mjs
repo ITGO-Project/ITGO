@@ -21,6 +21,7 @@ import {
 import { gateway, verifyScreens } from "./staging-web.mjs";
 import { checkSlowChain } from "./staging-concurrency.mjs";
 import { verifyWalletJourney } from "./wallet-journey-check.mjs";
+import { verifyTripAndFunding } from "./funding-regression.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 process.umask(0o077);
@@ -654,6 +655,7 @@ try {
       startApi,
       stopApi,
     });
+    const funding = await verifyTripAndFunding({base,site,db,apiEnv,run,startApi,stopApi});
     const report = {
       network: "isolated Anvil 31337",
       checked_at: new Date().toISOString(),
@@ -665,6 +667,7 @@ try {
       rpc_outage_probes: true,
       concurrency,
       journey,
+      funding,
     };
     await writeFile(
       at("verification.json"),

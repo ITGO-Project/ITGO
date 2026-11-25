@@ -28,13 +28,15 @@ class TerminalService {
           "VOIDED");
   final JdbcTemplate db;
   private final CouponLedger ledger;
+  private final MerchantFunding funding;
 
   private final TransactionTemplate writes;
   private final TransactionTemplate snapshots;
 
-  TerminalService(JdbcTemplate db, CouponLedger ledger, PlatformTransactionManager transactions) {
+  TerminalService(JdbcTemplate db, CouponLedger ledger, PlatformTransactionManager transactions, MerchantFunding funding) {
     this.db = db;
     this.ledger = ledger;
+    this.funding = funding;
     writes = new TransactionTemplate(transactions);
     snapshots = new TransactionTemplate(transactions);
     snapshots.setReadOnly(true);
@@ -315,7 +317,8 @@ class TerminalService {
         "orders", rows.subList(0, Math.min(20, rows.size())), "has_more", rows.size() > 20);
   }
 
-  Map<String, Object> dashboard(int shop) {
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public Map<String, Object> dashboard(int shop) {
     var totals =
         db.queryForMap(
             """
@@ -340,17 +343,14 @@ class TerminalService {
         logs,
         "issued",
         db.queryForObject("select count(*) from ticket where shop=?", Long.class, shop),
+        "months", funding.performance(shop),
+        "funding", funding.latest(shop),
         "plan",
         db.queryForList("select purpose,amount,modified from growth_plan where shop=?", shop));
   }
 
   void plan(int shop, String purpose, long amount) {
-    if (purpose == null
-        || purpose.trim().length() < 2
-        || purpose.length() > 300
-        || amount < 10000
-        || amount > 1000000000L)
-      throw new ApiProblem(400, "PLAN_INVALID", "사용 계획과 목표 금액을 확인해 주세요.");
+    MerchantFunding.checkTerms(purpose, amount);
     db.update(
         """
         insert into growth_plan(shop,purpose,amount) values(?,?,?) on conflict(shop) do update
