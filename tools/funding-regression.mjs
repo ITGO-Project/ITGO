@@ -132,11 +132,34 @@ export async function verifyTripAndFunding({
     await startApi();
     await store.reload();
     await store.getByText("기관 심사 중", { exact: true }).waitFor();
-    await store.locator(".merchant-insights").scrollIntoViewIfNeeded();
-    await store
-      .locator(".merchant-insights")
-      .screenshot({ path: path.join(run, "merchant-review.png") });
-    await store.getByRole("button", { name: "심사 진행 상황 보기" }).click();
+    await store.evaluate(async () => {
+      await document.fonts.ready;
+      window.scrollTo({ top: 0, behavior: "instant" });
+    });
+    const viewport = store.viewportSize();
+    const [pageHeight, scale] = await store.evaluate(() => [
+      document.documentElement.scrollHeight,
+      window.devicePixelRatio,
+    ]);
+    assert(pageHeight > viewport.height);
+    const shopName = store.getByRole("heading", { name: state.shop.name, exact: true });
+    const titleBounds = await shopName.boundingBox();
+    assert(titleBounds && titleBounds.y >= 0);
+    assert(titleBounds.y + titleBounds.height <= viewport.height);
+    const pageImage = await store.screenshot({
+      path: path.join(run, "merchant-review.png"),
+      fullPage: true,
+    });
+    // The PNG header carries the encoded width and height in device pixels.
+    assert.equal(pageImage.readUInt32BE(16), viewport.width * scale);
+    assert.equal(pageImage.readUInt32BE(20), pageHeight * scale);
+    await store.getByRole("link", { name: "거래 실적·성장 자금 신청" }).click();
+    const reviewButton = store.getByRole("button", { name: "심사 진행 상황 보기" });
+    await reviewButton.scrollIntoViewIfNeeded();
+    const phoneImage = await store.screenshot({ path: path.join(run, "merchant-review-phone.png") });
+    assert.equal(phoneImage.readUInt32BE(16), viewport.width * scale);
+    assert.equal(phoneImage.readUInt32BE(20), viewport.height * scale);
+    await reviewButton.click();
     const detail = store.getByRole("dialog", { name: "심사 진행 상황" });
     await detail
       .getByText("접수 시 확인된 쿠폰 거래", { exact: true })
