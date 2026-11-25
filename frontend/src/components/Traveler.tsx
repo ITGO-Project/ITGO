@@ -396,7 +396,6 @@ export default function Traveler() {
                   <div className="price-row">
                     <div>
                       <b>가게별 쿠폰 {stops.length}장</b>
-                      <small>원하는 순서로 방문하고 가게마다 한 번씩 쓸 수 있어요.</small>
                     </div>
                     <strong>{won(course.premium_price)}</strong>
                   </div>

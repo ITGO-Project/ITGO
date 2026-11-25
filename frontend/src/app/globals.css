@@ -1965,15 +1965,57 @@ summary {
 .journey-copy p,.journey-copy small { color:#53647b; line-height:1.55; }
 .journey-label { color:#255cb7; font-size:13px; font-weight:650; }
 .journey-pair { display:flex; gap:12px; justify-content:space-between; align-items:center; flex-wrap:wrap; padding:12px 0; border-bottom:1px solid #e4eaf2; }
-.journey-proof,.journey-order { background:#f3f7ff; padding:13px 16px; border-radius:15px; overflow-wrap:anywhere; }
+.journey-proof { background:#f3f7ff; padding:13px 16px; border-radius:15px; overflow-wrap:anywhere; }
 .journey-proof summary { cursor:pointer; font-weight:600; }
 .journey-proof p,.journey-proof a { margin-top:8px; }
 .journey-copy a { color:#205fc3; }
-.journey-order small { display:block; }
-.settlement-amount { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; column-gap:12px; margin:9px 0 3px; }
-.settlement-amount span,.settlement-receipt { font-size:14px; }
-.settlement-receipt { display:inline-block; margin-top:6px; }
-.settlement-receipt summary { cursor:pointer; }
+.record-status {
+  display: inline-flex; align-items: center; gap: 5px; width: fit-content;
+  padding: 5px 9px; border-radius: 999px; font-size: 13px; line-height: 1.25;
+  font-weight: 700; white-space: nowrap;
+}
+.record-status.is-complete { background: #e8f5ee; color: #17613e; }
+.record-status.is-pending { background: #fff3d9; color: #79500e; }
+.record-status.is-neutral { background: #eff2f6; color: #4c5a70; }
+.journey-order {
+  background: white; border: 1px solid var(--line); border-radius: 17px;
+  padding: 16px 17px 6px; min-width: 0; overflow-wrap: anywhere;
+}
+.settlement-head { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.settlement-head > div { display: grid; gap: 2px; flex: 1 1 auto; }
+.settlement-ticket {
+  display: grid; place-items: center; width: 34px; height: 34px;
+  border-radius: 10px; background: #edf3ff; color: #2458ac;
+}
+.settlement-head b { font-size: 15px; }
+.settlement-head time, .activity-history time { font-size: 12px; color: #52627b; }
+.settlement-values {
+  margin: 12px 0 8px; padding-top: 11px; border-top: 1px dashed #ccd7e7;
+  display: grid; gap: 4px; font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.settlement-values > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.settlement-values dt { color: #52627b; }
+.settlement-values dd { margin: 0; font-weight: 600; }
+.settlement-amount { margin-bottom: 4px; }
+.settlement-amount dt { font-size: 14px; color: var(--ink); }
+.settlement-amount dd { font-size: 22px; letter-spacing: -.035em; font-weight: 750; }
+.journey-order .settlement-due { margin: 7px 0; color: #79500e; font-size: 13px; }
+.settlement-receipt {
+  margin-top: 4px; padding: 11px 0; border-top: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: space-between; font-size: 14px;
+  font-weight: 650; text-decoration: none;
+}
+details.settlement-receipt { display: block; }
+.settlement-receipt summary { cursor: pointer; }
+.activity-history summary b { color: #205fc3; }
+.activity-history ul { list-style: none; padding: 0; margin: 8px 0 0; }
+.activity-history li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 0; border-bottom: 1px solid #dae4f1; font-size: 14px; }
+.activity-history li > div { display: grid; gap: 2px; }
+.activity-history li strong { font-variant-numeric: tabular-nums; }
+.activity-history > small { display: block; margin-top: 9px; }
+.activity-evidence { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 10px; }
+.activity-evidence small { width: 100%; font-size: 12px; }
+.activity-evidence a { display: inline-flex; gap: 3px; align-items: center; min-height: 32px; margin: 0; font-size: 13px; font-weight: 600; }
 .journey-consent { display:flex; align-items:flex-start; gap:9px; font-size:14px; line-height:1.5; }
 .journey-consent input { margin-top:4px; }
 .provider-line { display:flex; flex-wrap:wrap; align-items:center; gap:12px; min-height:27px; color:var(--muted); font-size:13px; font-weight:600; }

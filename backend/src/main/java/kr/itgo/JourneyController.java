@@ -130,7 +130,7 @@ class JourneyController {
         db.queryForList(
             """
             select r.order_id,r.token,r.gross,r.discount,r.gross-r.discount as net,r.tx as coupon_tx,
-                   c.due,
+                   r.created as used_at, c.due,
                    c.accepted_tx,c.paid_tx,c.chain_id,c.clearing
             from redemption r left join merchant_clearing c on c.shop=r.shop and c.order_id=r.order_id
             where r.shop=? and r.reason=0 order by r.created desc,r.log_index desc limit 30

@@ -133,9 +133,18 @@ export async function verifyWalletJourney({
     const first = await redeem(ticket.token);
     metrics = await activityLedger(apiEnv, true);
     await publishActivity(db, metrics);
-    const activity = (await get("/growth/activity")).evidence;
+    const activityReport = await get("/growth/activity");
+    const activity = activityReport.evidence;
     assert(
       activity.verified && activity.tx === first.tx && activity.anchor?.destination_chain === 31338
+    );
+    const shopOrders = await terminal.request("/merchant/uses");
+    assert.equal(activityReport.uses, (await terminal.request("/merchant/state")).totals.uses);
+    assert.deepEqual(
+      activityReport.recent,
+      shopOrders.orders.slice(0, 5).map(({ token, discount, created }) => ({
+        token, discount, used_at: created,
+      }))
     );
     await publishActivity(db, metrics);
     // A mined but failed subscription must not permanently disable the traveler's next attempt.
@@ -159,7 +168,13 @@ export async function verifyWalletJourney({
     assert(!recovery.participation_tx && recovery.reward.length === 0);
     await page.getByRole("button", { name: "여행 기록", exact: true }).click();
     await page.getByRole("button", { name: "광안리 카페의 성장 계획" }).click();
-    await page.getByText("참여 인증 완료", { exact: true }).waitFor();
+    await page.locator(".record-status.is-complete").filter({ hasText: "참여 인증 완료" }).waitFor();
+    const usageToggle = page.locator(".activity-history summary");
+    await usageToggle.click();
+    const usageRows = page.getByRole("list", { name: "최근 쿠폰 사용 거래" }).getByRole("listitem");
+    assert.equal(await usageRows.count(), activityReport.recent.length);
+    assert.match(await usageRows.first().innerText(), new RegExp("쿠폰 #" + ticket.token));
+    await usageToggle.click();
     await page.getByText("이전 참여 거래가 실패했어요.", { exact: false }).waitFor();
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "투자 참여하기", exact: true }).click();
@@ -198,7 +213,7 @@ export async function verifyWalletJourney({
     const card = sheet.locator(".journey-order").filter({
       has: store.getByText("쿠폰 #" + ticket.token, { exact: true }),
     });
-    await card.getByText("정산 예정", { exact: true }).waitFor();
+    await card.locator(".is-pending").filter({ hasText: "정산 예정" }).waitFor();
     assert.match(await card.innerText(), /정산 예정 시각/);
     assert.match(await card.locator(".settlement-amount").innerText(), /할인 후 주문 금액\s*5,000원/);
     assert.doesNotMatch(await sheet.innerText(), /DEMO/);
@@ -209,7 +224,7 @@ export async function verifyWalletJourney({
       (row) => row.order_id === first.order
     );
     assert(settled.paid_tx && settled.net === 5000);
-    await card.getByText("정산 완료", { exact: true }).waitFor();
+    await card.locator(".is-complete").filter({ hasText: "정산 완료" }).waitFor();
     assert.doesNotMatch(await card.innerText(), /정산 예정 시각/);
     await merchantView.close();
     await stopApi(true);

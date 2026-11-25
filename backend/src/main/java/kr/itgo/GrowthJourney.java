@@ -32,12 +32,21 @@ class GrowthJourney {
   Map<String, Object> activity() {
     var rows =
         db.queryForList(
-            "select * from redemption where shop=2 and reason=0 order by block_no desc,log_index"
-                + " desc limit 1");
+            """
+            select r.*, count(*) over () as total_uses
+            from redemption r where shop=2 and reason=0
+            order by block_no desc, log_index desc limit 5
+            """);
     var info = new LinkedHashMap<String, Object>();
+    info.put("uses", rows.isEmpty() ? 0L : rows.getFirst().get("total_uses"));
     info.put(
-        "uses",
-        db.queryForObject("select count(*) from redemption where shop=2 and reason=0", Long.class));
+        "recent",
+        rows.stream()
+            .map(row -> Map.of(
+                "token", row.get("token"),
+                "used_at", row.get("created"),
+                "discount", row.get("discount")))
+            .toList());
     if (!rows.isEmpty()) {
       var item = rows.getFirst();
       var evidence = new LinkedHashMap<String, Object>();

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { ArrowRight, Check, ChevronRight, Landmark, ReceiptText } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BadgeCheck, Check, ChevronRight, CircleCheck, CircleMinus, Clock3, Landmark, ReceiptText, Ticket } from "lucide-react";
 import { Action, Notice, Sheet } from "./Shell";
 import { Brand } from "./Brand";
 import { ApiError, api, short, won, type Wallet } from "@/lib/api";
@@ -33,6 +33,7 @@ type Holding = {
 };
 type Activity = {
   uses: number;
+  recent?: { token: number; used_at: string; discount: number }[];
   evidence?: {
     tx: string;
     block: number;
@@ -263,13 +264,33 @@ export function GrowthCard({
             <div className="provider-line"><Brand name="giwa" /><span>가게 성장에 참여하기</span></div>
             <h3>바다 앞 카페에 다시 올 이유</h3>
             {activity && (
-              <details className="journey-proof">
-                <summary>쿠폰 사용 내역 {activity.uses}건</summary>
-                {activity.evidence ? (
-                  <p>
-                    {activity.evidence.verified ? "사용 확인 완료" : "사용 확인 중"} · 최근{" "}
-                    {won(activity.evidence.discount)} 할인
-                    <br />
+              <details className="journey-proof activity-history">
+                <summary>
+                  {activity.recent || activity.uses === 0
+                    ? <>쿠폰 사용 내역 <b>{activity.uses}건</b></>
+                    : "최근 쿠폰 사용 증빙"}
+                </summary>
+                {activity.recent && activity.recent.length > 0 && (
+                  <>
+                    {activity.uses > activity.recent.length && (
+                      <small>최근 {activity.recent.length}건</small>
+                    )}
+                    <ul aria-label="최근 쿠폰 사용 거래">
+                      {activity.recent.map((use) => (
+                        <li key={use.token}>
+                          <div>
+                            <b>쿠폰 #{use.token}</b>
+                            <time dateTime={use.used_at}>{settlementTime.format(new Date(use.used_at))}</time>
+                          </div>
+                          <strong>{won(use.discount)} 할인</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {activity.evidence && (
+                  <div className="activity-evidence">
+                    <small>{activity.evidence.verified ? "최근 거래 증빙" : "최근 거래 확인 중"}</small>
                     {activity.evidence.chain === 56357 ? (
                       <a
                         href={
@@ -278,30 +299,23 @@ export function GrowthCard({
                         target="_blank"
                         rel="noreferrer"
                       >
-                        쿠폰 사용 영수증 보기 ↗
+                        쿠폰 사용 영수증 <ArrowUpRight size={13} aria-hidden="true" />
                       </a>
                     ) : (
-                      short(activity.evidence.tx)
+                      <code>{short(activity.evidence.tx)}</code>
                     )}
                     {activity.evidence.anchor?.destination_chain === 91342 && (
-                      <>
-                        <br />
-                        <a
-                          href={
-                            "https://sepolia-explorer.giwa.io/tx/" +
-                            activity.evidence.anchor.destination_tx
-                          }
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          GIWA에서 이용 기록 보기 ↗
-                        </a>
-                      </>
+                      <a
+                        href={"https://sepolia-explorer.giwa.io/tx/" + activity.evidence.anchor.destination_tx}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        GIWA에서 이용 기록 보기 <ArrowUpRight size={13} aria-hidden="true" />
+                      </a>
                     )}
-                  </p>
-                ) : (
-                  <p>첫 사용을 기다리고 있어요.</p>
+                  </div>
                 )}
+                {activity.uses === 0 && <p>아직 사용한 쿠폰이 없어요.</p>}
               </details>
             )}
             {holding && (
@@ -310,7 +324,10 @@ export function GrowthCard({
                   <span>
                     <Brand name="dojang" />
                   </span>
-                  <strong>{holding.eligible ? "참여 인증 완료" : "참여 인증 필요"}</strong>
+                  <strong className={"record-status " + (holding.eligible ? "is-complete" : "is-pending")}>
+                    {holding.eligible ? <BadgeCheck size={17} aria-hidden="true" /> : <Clock3 size={16} aria-hidden="true" />}
+                    {holding.eligible ? "참여 인증 완료" : "참여 인증 필요"}
+                  </strong>
                 </div>
                 <div className="journey-pair">
                   <span>내 투자 권리</span>
@@ -367,7 +384,7 @@ export function GrowthCard({
                       checked={consent}
                       onChange={(e) => setConsent(e.target.checked)}
                     />
-                    권리 1단위를 신청해요. 서명하기 전에 지갑에서 수수료를 확인해 주세요.
+                    투자 조건을 확인했어요.
                   </label>
                 )}
                 <Action
@@ -425,6 +442,7 @@ type Clearing = {
   gross: number;
   discount: number;
   net: number;
+  used_at?: string;
   due: string | null;
   accepted_tx: string | null;
   paid_tx: string | null;
@@ -478,28 +496,33 @@ export function SettlementPanel() {
             {error && <Notice>{error}</Notice>}
             {rows?.map((row) => {
               const receipt = row.paid_tx || row.accepted_tx;
-              const status = row.paid_tx ? "정산 완료"
-                : row.net === 0 ? "정산 대상 없음"
-                : row.accepted_tx ? "정산 예정" : "주문 확인 중";
+              const status = row.paid_tx ? { text: "정산 완료", style: "is-complete", icon: CircleCheck }
+                : row.net === 0 ? { text: "정산 대상 없음", style: "is-neutral", icon: CircleMinus }
+                : row.accepted_tx ? { text: "정산 예정", style: "is-pending", icon: Clock3 }
+                : { text: "주문 확인 중", style: "is-neutral", icon: Clock3 };
+              const StatusIcon = status.icon;
               return (
-                <div className="journey-order" key={row.order_id}>
-                  <div className="journey-pair">
-                    <b>쿠폰 #{row.token}</b>
-                    <strong>{status}</strong>
-                  </div>
-                  <div className="settlement-amount">
-                    <span>할인 후 주문 금액</span>
-                    <strong>{won(row.net)}</strong>
-                  </div>
-                  <small>주문 {won(row.gross)} · 할인 {won(row.discount)}</small>
-                  {row.due && row.accepted_tx && !row.paid_tx && (
-                    <small>정산 예정 시각 · {settlementTime.format(new Date(row.due))}</small>
+                <article className="journey-order" key={row.order_id} aria-label={`쿠폰 #${row.token} 정산`}>
+                  <header className="settlement-head">
+                    <span className="settlement-ticket"><Ticket size={19} aria-hidden="true" /></span>
+                    <div><b>쿠폰 #{row.token}</b>
+                      {row.used_at && <time dateTime={row.used_at}>{settlementTime.format(new Date(row.used_at))}</time>}
+                    </div>
+                    <strong className={"record-status " + status.style}><StatusIcon size={15} aria-hidden="true" />{status.text}</strong>
+                  </header>
+                  <dl className="settlement-values">
+                    <div className="settlement-amount"><dt>할인 후 주문 금액</dt><dd>{won(row.net)}</dd></div>
+                    <div><dt>주문 금액</dt><dd>{won(row.gross)}</dd></div>
+                    <div><dt>쿠폰 할인</dt><dd>{row.discount > 0 ? "−" : ""}{won(row.discount)}</dd></div>
+                  </dl>
+                  {row.due && row.net > 0 && row.accepted_tx && !row.paid_tx && (
+                    <p className="settlement-due">정산 예정 시각 · {settlementTime.format(new Date(row.due))}</p>
                   )}
                   {receipt && (row.chain_id === 56357 ? (
                     <a className="settlement-receipt"
                       href={"https://explorer-test.avax.network/monthlygol/tx/" + receipt}
                       target="_blank" rel="noreferrer">
-                      {row.paid_tx ? "정산 영수증 보기" : "정산 준비 내역 보기"} ↗
+                      {row.paid_tx ? "정산 영수증 보기" : "정산 준비 내역 보기"} <ArrowUpRight size={15} aria-hidden="true" />
                     </a>
                   ) : (
                     <details className="settlement-receipt">
@@ -507,7 +530,7 @@ export function SettlementPanel() {
                       <code>{receipt}</code>
                     </details>
                   ))}
-                </div>
+                </article>
               );
             })}
           </div>

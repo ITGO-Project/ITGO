@@ -316,7 +316,7 @@ export default function Merchant() {
                           {state.totals.uses}
                           <small>건</small>
                         </strong>
-                        <p>이 가게에 발급된 쿠폰 {state.issued}장</p>
+                        <p>전체 쿠폰: {state.issued}장</p>
                       </div>
                       <div className="metric-pair">
                         <div>
@@ -534,13 +534,6 @@ export default function Merchant() {
                           ? "이미 사용한 쿠폰이에요"
                           : reasons[result.reason]}
                     </h1>
-                    <p>
-                      {result.reason === 0
-                        ? `이번 주문에서 ${won(result.discount)}을 할인했어요.`
-                        : result.reason === 5
-                          ? "앞선 주문에서 사용했어요. 이번 주문의 할인은 0원이에요."
-                          : "이 주문에는 할인을 적용하지 않았어요."}
-                    </p>
                     <dl className="facts">
                       <div>
                         <dt>주문 금액</dt>
