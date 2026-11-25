@@ -29,7 +29,7 @@ class PassCheckout {
   @Transactional
   public Map<String, Object> open(Access.Guest guest, int base) {
     if (!rehearsal)
-      throw new ApiProblem(503, "PAYCO_PENDING", "PAYCO 결제 연동을 준비하고 있어요. 무료 패스는 바로 이용할 수 있어요.");
+      throw new ApiProblem(503, "PAYCO_PENDING", "지금은 패스를 구매할 수 없어요. 잠시 후 다시 확인해 주세요.");
     var offers =
         db.queryForList("select id,price from course where kind='paid' and parent=?", base);
     if (offers.size() != 1) throw ApiProblem.missing();

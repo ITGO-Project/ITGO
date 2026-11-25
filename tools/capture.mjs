@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import { fps, captureViewport, captureScale, encode } from "./film.mjs";
 import { checkCouponUx } from "./check-coupon-ux.mjs";
+import { signedTraveler, browserCookies } from "./staging-regression.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url)),
   runtime = path.join(root, ".itgo");
 const rehearsal = process.argv.includes("--rehearsal"),
@@ -96,13 +97,14 @@ async function tap(target) {
   }
 }
 try {
+  const walletSession = await signedTraveler(base);
+  await tourContext.addCookies(browserCookies(walletSession, base));
   await Promise.all([tour.goto(base), terminal.goto(base + "/merchant")]);
   await btn(tour, "이 코스의 패스 보기").waitFor();
   await terminal.getByLabel("매장 접근 키").fill(await key("cafe-key"));
   await btn(terminal, "매장 열기").click();
   await btn(terminal, "쿠폰 QR 확인").waitFor();
   const before = Number.parseInt(await terminal.getByTestId("merchant-uses").innerText(), 10);
-  if (!rehearsal) assert.equal(before, 0, "Record in a fresh studio checkout with no prior cafe uses.");
   const passButton = await btn(tour, "이 코스의 패스 보기").boundingBox();
   const navigation = await tour.getByRole("navigation", { name: "여행 메뉴" }).boundingBox();
   assert.ok(passButton && navigation && passButton.y >= 0 && passButton.y + passButton.height <= navigation.y,
@@ -145,17 +147,14 @@ try {
   await tap(tour.getByRole("button", { name: /부산 동부 해안 코스 가게/ }));
   await at(4.9);
   await tap(btn(tour, "이 코스의 패스 보기"));
-  await btn(tour, "무료 패스 받기").waitFor();
+  await btn(tour, "3,000원에 패스 구매").waitFor();
   await shot(tour, "pass");
   await at(6.2);
-  await tap(tour.getByRole("button", { name: /^유료 패스/ }));
-  await tour.getByText("혜택과 가격을 준비하고 있어요.").waitFor();
-  assert.equal(await tour.locator(".stops .stop").count(), 0);
+  await tap(btn(tour, "3,000원에 패스 구매"));
+  await btn(tour, "결제하고 패스 받기").waitFor();
   await shot(tour, "paid-preview");
-  await at(8.0);
-  await tap(btn(tour, "무료 패스"));
-  await at(9.2);
-  await tap(btn(tour, "무료 패스 받기"));
+  await at(8.5);
+  await tap(btn(tour, "결제하고 패스 받기"));
   await tour.getByRole("heading", { name: "내 패스", exact: true }).waitFor();
   const cafeCoupon = btn(tour, "광안리 카페 B QR 보기");
   await cafeCoupon.waitFor();
@@ -241,7 +240,7 @@ try {
   await history.getByText("첫 사용 주문", { exact: true }).waitFor();
   await history.getByText("재사용 거절", { exact: true }).waitFor();
   assert.equal(await history.locator(".history-order").count(), 2);
-  assert.equal(await history.locator(".history-total strong").innerText(), (before + 1) + "건");
+  assert.equal(await history.locator(".history-total strong").innerText(), "1건");
   const ledger = terminal.getByText("블록체인 기록 보기", { exact: true });
   await at(43.75);
   await tap(ledger);
@@ -283,6 +282,7 @@ try {
   assert.equal(rejected.verified, true);
   assert.deepEqual(proof.history.map(r => [r.reason, r.discount, r.verified]), [[0, 1000, true], [5, 0, true]]);
   assert.equal(proof.shop_uses, before + 1);
+  assert.equal(proof.coupon_uses, 1);
   const travelerReceipt = await (await tourContext.request.get(base + "/api/tickets/" + first.token + "/receipt")).json();
   assert.equal(travelerReceipt.verified, true);
   for (const field of ["token", "tx", "block_hash", "block_no", "log_index", "discount"]) {

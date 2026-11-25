@@ -255,7 +255,8 @@ class TerminalService {
     return proof;
   }
 
-  record ProofSnapshot(Map<String, Object> item, List<Map<String, Object>> rows, long uses) {}
+  record ProofSnapshot(Map<String, Object> item, List<Map<String, Object>> rows,
+      long shopUses, long couponUses) {}
 
   public Map<String, Object> proof(int shop, UUID order) {
     var snapshot =
@@ -272,12 +273,14 @@ class TerminalService {
                       shop,
                       item.get("token"),
                       order);
-              long uses =
-                  db.queryForObject(
-                      "select count(*) from redemption where shop=? and reason=0",
-                      Long.class,
-                      shop);
-              return new ProofSnapshot(item, rows, uses);
+              return db.queryForObject(
+                  """
+                  select count(*) as shop_uses, count(*) filter (where token=?) as coupon_uses
+                  from redemption where shop=? and reason=0
+                  """,
+                  (result, index) -> new ProofSnapshot(item, rows,
+                      result.getLong("shop_uses"), result.getLong("coupon_uses")),
+                  item.get("token"), shop);
             });
     var proof = new LinkedHashMap<>(proofDetails(snapshot.item()));
     var history = new ArrayList<Map<String, Object>>();
@@ -288,7 +291,8 @@ class TerminalService {
           "verified", selected ? proof.get("verified") : matchesChain(row)));
     }
     proof.put("history", history);
-    proof.put("shop_uses", snapshot.uses());
+    proof.put("shop_uses", snapshot.shopUses());
+    proof.put("coupon_uses", snapshot.couponUses());
     return proof;
   }
 

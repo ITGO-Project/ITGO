@@ -6,15 +6,17 @@ import { createRequire } from "node:module";
 const contracts = createRequire(
   new URL("../contracts/package.json", import.meta.url)
 );
-const { id } = contracts("ethers");
+const { id, Wallet } = contracts("ethers");
 
-export function session(base) {
-  let cookie = "";
+export function session(base, origin = base) {
+  const jar = new Map();
+  const cookie = () => Array.from(jar, ([name, value]) => name + "=" + value).join("; ");
   async function request(path, body, expected = 200) {
     const response = await fetch(base + "/api" + path, {
       method: body === undefined ? "GET" : "POST",
       headers: {
-        Cookie: cookie,
+        Cookie: cookie(),
+        Origin: origin,
         "Content-Type": "application/json",
         "X-ITGO-Request": "1",
       },
@@ -22,15 +24,40 @@ export function session(base) {
       signal: AbortSignal.timeout(30000),
     });
     const cookies = response.headers.getSetCookie();
-    if (cookies.length) cookie = cookies.map((c) => c.split(";")[0]).join("; ");
-    const data = await response.json();
+    for (const header of cookies) {
+      const pair = header.split(";")[0], separator = pair.indexOf("=");
+      jar.set(pair.slice(0, separator), pair.slice(separator + 1));
+    }
+    const text = await response.text();
+    const data = text ? JSON.parse(text) : {};
     assert.ok(
       [expected].flat().includes(response.status),
       path + " HTTP " + response.status + " " + (data.code || "")
     );
     return data;
   }
-  return { request, cookie: () => cookie };
+  return { request, cookie };
+}
+
+export async function signedTraveler(base, origin = base) {
+  const user = session(base, origin);
+  const wallet = Wallet.createRandom();
+  const intent = await user.request("/login/challenge", { address: wallet.address, chainId: 31338 });
+  const result = await user.request("/login/verify", { id: intent.id, signature: await wallet.signMessage(intent.message) });
+  assert.equal(result.address, wallet.address.toLowerCase());
+  return { ...user, address: result.address };
+}
+
+export async function paidPass(user, baseCourse) {
+  const order = await user.request("/checkouts/" + baseCourse, {});
+  return user.request("/checkouts/" + order.id + "/sandbox-approval", {});
+}
+
+export function browserCookies(user, url) {
+  return user.cookie().split("; ").map(pair => {
+    const separator = pair.indexOf("=");
+    return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url };
+  });
 }
 
 export async function until(label, check, timeout = 25000) {
@@ -134,14 +161,14 @@ export async function upgradeInFlight(stage, user, wallet) {
 
 export async function restartRegression(stage) {
   const { base, db } = stage;
-  const traveler = session(base),
+  const traveler = await signedTraveler(base),
     merchant = session(base);
   await traveler.request("/session", {});
   const before = await merchant.request("/merchant/login", {
     shop: 2,
     key: stage.cafeKey,
   });
-  const wallet = await traveler.request("/passes/11", {});
+  const wallet = await paidPass(traveler, 11);
   const ticket = wallet.tickets.find((t) => t.shop === 2);
   const qr = await traveler.request("/tickets/" + ticket.token + "/qr", {});
   const order = randomUUID(),
@@ -204,19 +231,19 @@ export async function restartRegression(stage) {
   assert.equal(state.totals.discount - before.totals.discount, 1000);
   assert.equal(state.totals.rejected - before.totals.rejected, 1);
 
-  const other = session(base);
-  await other.request("/session", {});
+  const other = await signedTraveler(base);
+  const checkout = await other.request("/checkouts/12", {});
   const {
     rows: [guest],
   } = await db.query(
-    "select id from guest where secret=encode(sha256(convert_to($1,'UTF8')),'hex')",
-    [other.cookie().split("=")[1]]
+    "select id from guest where wallet=$1",
+    [other.address]
   );
-  const passRef = id("pass:12:" + guest.id);
+  const passRef = id("pass:" + checkout.course + ":" + guest.id);
   const hasPass = async () =>
     (
-      await db.query("select 1 from pass where guest=$1 and course=12", [
-        guest.id,
+      await db.query("select 1 from pass where guest=$1 and course=$2", [
+        guest.id, checkout.course,
       ])
     ).rowCount === 1;
   const issued = await interruptAfterMining(
@@ -224,11 +251,11 @@ export async function restartRegression(stage) {
     "pass",
     "TravelPassIssued(bytes32,address,uint256)",
     passRef,
-    () => other.request("/passes/12", {}),
+    () => other.request("/checkouts/" + checkout.id + "/sandbox-approval", {}),
     hasPass
   );
   await until("pass recovery without a client retry", hasPass);
-  const proof = await other.request("/passes/12/receipt");
+  const proof = await other.request("/passes/" + checkout.course + "/receipt");
   assert.ok(proof.verified);
   assert.equal(proof.tx, issued.transactionHash);
   assert.equal(proof.tickets.length, 2);

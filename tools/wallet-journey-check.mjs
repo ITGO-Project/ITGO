@@ -28,7 +28,7 @@ export async function verifyWalletJourney({
     address = await signer.getAddress();
   const browser = await chromium.launch({ headless: true });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "ko-KR" });
-  let clearing, metrics;
+  let clearing, metrics, networkGrants = 0;
   const post = (path, body = {}) =>
     ctx.request.post(site + "/api" + path, {
       data: body,
@@ -40,6 +40,11 @@ export async function verifyWalletJourney({
     await page.exposeFunction("itgoWalletTransport", async ({ method, params = [] }) => {
       if (method === "eth_requestAccounts" || method === "eth_accounts") return [address];
       if (method === "eth_chainId") return "0x7a6a";
+      if (method === "wallet_requestPermissions") {
+        assert.deepEqual(params, [{eth_accounts: {}}]);
+        networkGrants++;
+        return [];
+      }
       if (method === "personal_sign") {
         assert.equal(params[1].toLowerCase(), address.toLowerCase());
         return p.send("personal_sign", params);
@@ -54,7 +59,17 @@ export async function verifyWalletJourney({
       throw Error("Unexpected wallet method " + method);
     });
     await page.addInitScript(() => {
-      const provider = { isMetaMask: true, request: (args) => window.itgoWalletTransport(args) };
+      let authorizedToSend = false;
+      const provider = {
+        isMetaMask: true,
+        request: async (args) => {
+          if (args.method === "eth_sendTransaction" && !authorizedToSend)
+            throw Object.assign(new Error("Account consent required on this network"), {code: 4100});
+          const answer = await window.itgoWalletTransport(args);
+          if (args.method === "wallet_requestPermissions") authorizedToSend = true;
+          return answer;
+        },
+      };
       window.addEventListener("eip6963:requestProvider", () =>
         window.dispatchEvent(
           new CustomEvent("eip6963:announceProvider", {
@@ -73,6 +88,7 @@ export async function verifyWalletJourney({
     const signature = await signer.signMessage(challenge.message);
     assert.equal((await post("/login/verify", { id: challenge.id, signature })).status(), 200);
     assert.equal((await post("/login/verify", { id: challenge.id, signature })).status(), 401);
+    assert.equal((await post("/passes/11")).status(), 404);
     assert.equal((await post("/passes/21")).status(), 404);
     assert.equal((await post("/passes/31")).status(), 404);
     const abandoned = await (await post("/checkouts/11")).json();
@@ -80,9 +96,9 @@ export async function verifyWalletJourney({
     assert.equal((await post("/checkouts/" + abandoned.id + "/sandbox-approval")).status(), 409);
 
     await page.getByRole("button", { name: "이 코스의 패스 보기" }).click();
-    await page.getByRole("button", { name: "유료 패스", exact: true }).click();
-    await page.getByRole("button", { name: "PAYCO 결제 흐름 체험" }).click();
-    await page.getByRole("button", { name: "테스트 결제 승인" }).click();
+    assert.equal(await page.getByRole("button", { name: /무료 패스|유료 패스/ }).count(), 0);
+    await page.getByRole("button", { name: "3,000원에 패스 구매" }).click();
+    await page.getByRole("button", { name: "결제하고 패스 받기" }).click();
     await page.getByRole("heading", { name: "내 패스", exact: true }).waitFor();
     let wallet = await get("/wallet");
     const ticket = wallet.tickets.find((t) => t.course === 21 && t.shop === 2);
@@ -146,12 +162,13 @@ export async function verifyWalletJourney({
     await page.getByText("지정 발급자 증명 확인", { exact: true }).waitFor();
     await page.getByText("이전 참여 거래가 실패했어요.", { exact: false }).waitFor();
     await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: "테스트 투자 참여", exact: true }).click();
+    await page.getByRole("button", { name: "투자 참여하기", exact: true }).click();
     await page.getByRole("button", { name: /재방문 쿠폰 #/ }).waitFor({ timeout: 45000 });
     await page.getByRole("button", { name: /재방문 쿠폰 #/ }).click();
     wallet = await get("/wallet");
     const reward = wallet.tickets.find((t) => t.course === 31);
     assert(reward && reward.shop === 2 && reward.token !== ticket.token);
+    assert.equal(networkGrants, 1);
     const checks = await Promise.all([post("/growth/sync"), post("/growth/sync")]);
     for (const response of checks) {
       const award = (await response.json()).reward[0];

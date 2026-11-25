@@ -1,6 +1,22 @@
 # 부산 로컬패스 시연 증빙
 
-11월 25일의 공개 테스트넷 검증은 아래 기록에서 확인할 수 있습니다. 기존 영상은 로컬 체인에서 촬영한 무료 패스 시연입니다.
+[부산 관광패스 55초 발표 영상](ITGO-busan-pass-55s.mp4) · [촬영 주문과 두 체인의 원본 영수증](busan-pass-film.json)
+
+부산 동부 해안 코스의 관광패스는 3,000원이며 가게별 쿠폰 세 장이 포함됩니다. 광안리 카페에서 여행자의 14번 쿠폰을 처음 사용하자 6,000원 주문에 1,000원이 할인됐고, 다른 주문에 같은 쿠폰을 읽자 할인액은 0원이었습니다. 여행 기록에서 가게 성장 계획으로 이동해 같은 지갑의 Dojang 자격과 GIWA 투자 권리 1단위를 확인한 뒤, 카페에서 쓸 새 16번 쿠폰을 받았습니다. 마지막 7초에는 원래의 14번 쿠폰을 기준으로 두 주문과 매장 사용 1건이 함께 보입니다. [녹화 자막](../tools/journey.ko.srt)
+
+**발표자 참고**. 관광패스의 PAYCO 승인은 ITGO 안에서 재현했습니다. 지갑 서명에는 공식 MetaMask 확장을 사용했고, 쿠폰·가맹점 정산은 NHN KCP Avalanche 테스트넷에서, 이용 기록 참조·Dojang·투자 권리는 GIWA Sepolia에서 확인했습니다. 가맹점 지급 단위는 DEMO입니다. GIWA의 이용 실적은 ITGO 발행자가 대조해 등록한 Avalanche 사용 영수증을 참조합니다.
+
+사용 지점에 표시한 로고의 출처는 [PAYCO 공식 리소스](https://developers.payco.com/guide/image/resource), [NHN KCP](https://www.kcp.co.kr/), [Avalanche 미디어 키트](https://support.avax.network/en/articles/4132288-avalanche-brand-media-kit), [GIWA 브랜드 자료](https://giwa.io/brand), [Dojang Playground](https://sepolia-playground.giwa.io/), [MetaMask](https://metamask.io/)입니다.
+
+| 녹화한 장면 | 공개 영수증 |
+| --- | --- |
+| 한 번 구매해 쿠폰 13·14·15번 발급 | [Avalanche 패스 발급](https://explorer-test.avax.network/monthlygol/tx/0x3c7098c3c618c0a21deb6fef457eb79c643947919887a6e691021ec717f642a3) |
+| 서로 다른 두 주문에 같은 14번 쿠폰 제시 | [첫 주문 1,000원 할인](https://explorer-test.avax.network/monthlygol/tx/0x122de3f74105a3f58b39280fa8c3f696ad1bb052866cb6d37382d1a78b901e18) · [두 번째 주문 할인 0원](https://explorer-test.avax.network/monthlygol/tx/0xec0aad9132b4f6f598eeffdfca188f2fceb329d10c4c19a531400a3fe433ad70) |
+| 14:35:15에 쿠폰 사용, 15:00:04에 가맹점 지급 | [5,000 DEMO 예치](https://explorer-test.avax.network/monthlygol/tx/0xdd255799a19af3807fea876ff2b764a6c136a3c5552652f707bc9399fe619804) · [24분 49초 뒤 카페 지갑으로 이체](https://explorer-test.avax.network/monthlygol/tx/0xcc83b49e6039a9038ed6182b8a10605216ca6397e76e960fa42d44b5401ca868) |
+| 투자 화면에서 카페 실적 대조 | [Avalanche 원본의 거래·블록·이벤트 위치를 참조한 GIWA 기록](https://sepolia-explorer.giwa.io/tx/0xedad164e39f269a50446c8e200febf05d691c273d76cd03e885e67f91442ee9d) |
+| 카페 성장에 참여한 지갑의 권리와 혜택 | [Dojang 발급](https://sepolia-explorer.giwa.io/tx/0xf1a8d410cf6d0a5e20a33360b5549c568e522870517fd84c9423f9348295ce14) · [GIWA 권리 1단위](https://sepolia-explorer.giwa.io/tx/0x8aede927aac0c4c9ac85d84455b3c5f0edfc92c05681915aea4ecdd650a20c00) · [Avalanche 재방문 쿠폰 16번](https://explorer-test.avax.network/monthlygol/tx/0xa6f93ca6d9b0d62eff2021f525bd11e63aa7a37e512b5e03689802aed5d2f2f0) |
+
+## 추가 공개 테스트넷 검증
 
 | 확인할 장면 | 검증 자료 |
 | --- | --- |
@@ -19,7 +35,11 @@
 
 각 쿠폰을 새 주문에 다시 제시한 두 건은 할인이 0원이었고 가맹점 지급 목록에서도 제외됐습니다. [주문별 사용·거절·정산 영수증](public-service-journey.json)
 
-[55초 데모](ITGO-55s.mp4) · [앱 화면만](ITGO-phone-screen-55s.mp4) · [자막 칸만](ITGO-caption-strip-55s.mp4) · [한국어 자막 원문](../tools/demo.ko.srt) · [마지막 7초](ITGO-last-7s.mp4) · [두 주문의 DB 행과 원본 EVM 영수증](receipt.json)
+## 이전 로컬 녹화 자료
+
+아래 영상과 캡처는 유료 관광패스 단일 구매 정책을 적용하기 전에 촬영한 아카이브입니다.
+
+[이전 55초 데모](ITGO-55s.mp4) · [앱 화면만](ITGO-phone-screen-55s.mp4) · [자막 칸만](ITGO-caption-strip-55s.mp4) · [한국어 자막 원문](../tools/demo.ko.srt) · [마지막 7초](ITGO-last-7s.mp4) · [두 주문의 DB 행과 원본 EVM 영수증](receipt.json)
 
 11월 25일 07:44 KST에 녹화 증빙을 저장했습니다. GitHub에서 새로 빌드한 앱을 별도 PostgreSQL과 새 Anvil 체인에서 실행했고, 여행자와 카페 직원 화면으로 같은 쿠폰의 두 주문을 확인했습니다. [앱 빌드에 사용한 버전](https://github.com/ITGO-Project/ITGO/commit/f7dec98b4c2742e863343f8a0adc23b49cfdc526)
 
@@ -44,7 +64,7 @@
 
 11월 25일 GitHub에서 새로 받은 코드로 웹·서버·컨트랙트를 빌드하고 빈 PostgreSQL과 로컬 EVM에서 55초 데모를 재현했습니다. 새로 발급한 쿠폰 #2는 블록 19에서 첫 주문에 1,000원 할인을 적용했고 블록 20에서 다음 주문을 거절했습니다. 서버·DB·체인을 재시작한 뒤에도 두 주문의 거래 해시가 녹화 때와 일치했고, 카페 집계는 사용 1건·거절 1건·할인 합계 1,000원이었습니다. 같은 환경에서 스마트컨트랙트 테스트 106개, API 통합 검증, 모바일·데스크톱 브라우저 리허설도 통과했습니다. [검증한 소스 버전](https://github.com/ITGO-Project/ITGO/commit/f7dec98b4c2742e863343f8a0adc23b49cfdc526) · [통합 검증 결과](integration-run.json)
 
-## 공동 발표 Figma에 넣을 화면
+## 이전 발표 자료에서 사용한 휴대폰 화면
 
 휴대폰 안쪽은 다섯 곳 모두 280×590입니다. 아래 PNG는 같은 비율로 실제 앱에서 캡처한 840×1770 화면입니다. 각 장표 링크는 교체할 위치를 엽니다.
 
@@ -63,7 +83,7 @@
 
 다섯 PNG는 같은 앱 빌드를 별도 로컬 환경에서 실행해 캡처했습니다. 다시 만들 때는 새 로컬 DB와 체인에서 `tools` 폴더의 `node capture.mjs --rehearsal`을 실행하세요. 원본은 `.itgo/rehearsal/screens/`에 같은 파일명으로 저장됩니다.
 
-## 추가 발표 캡처
+## 이전 로컬 리허설 캡처
 
 | 장면 | 캡처 |
 | --- | --- |

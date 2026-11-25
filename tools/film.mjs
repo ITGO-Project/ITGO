@@ -11,7 +11,7 @@ export const captureScale = 2;
 const width = captureViewport.width * captureScale;
 const appHeight = captureViewport.height * captureScale;
 const gutter = 32, captionHeight = 246;
-const captionFile = new URL("demo.ko.srt", import.meta.url);
+const defaultCaptions = new URL("demo.ko.srt", import.meta.url);
 const circle = "m 32 0 b 50 0 64 14 64 32 b 64 50 50 64 32 64 b 14 64 0 50 0 32 b 0 14 14 0 32 0";
 
 function timestamp(seconds) {
@@ -60,7 +60,7 @@ function assTrack(height, style, events) {
   ].join("\n");
 }
 
-async function writeTracks(scratch) {
+async function writeTracks(scratch, captionFile) {
   const touches = JSON.parse(await readFile(path.join(scratch, "touches.json"), "utf8"));
   if (!touches.length) throw Error("The recording has no visible taps");
   const font = process.platform === "win32" ? "Malgun Gothic" : "Noto Sans CJK KR";
@@ -76,11 +76,11 @@ async function writeTracks(scratch) {
   await writeFile(path.join(scratch, "captions.ass"), assTrack(captionHeight, captionStyle, cues));
 }
 
-export async function encode(scratch, evidence) {
+export async function encode(scratch, evidence, captionFile = defaultCaptions) {
   const frames = (await readdir(scratch)).filter((name) => /^frame-\d{4}\.jpg$/.test(name)).sort();
   if (frames.length !== fps * 55 || frames.some((name, i) => name !== "frame-" + String(i).padStart(4, "0") + ".jpg"))
     throw new Error("A frame is missing from the 55-second recording");
-  await writeTracks(scratch);
+  await writeTracks(scratch, captionFile);
   const screen = path.join(evidence, "ITGO-phone-screen-55s.mp4");
   const captions = path.join(evidence, "ITGO-caption-strip-55s.mp4");
   const main = path.join(evidence, "ITGO-55s.mp4");

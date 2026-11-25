@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Check, ChevronRight, Landmark, ReceiptText } from "lucide-react";
 import { Action, Notice, Sheet } from "./Shell";
-import { api, short, won, day, fmtTime, type Wallet } from "@/lib/api";
+import { Brand } from "./Brand";
+import { ApiError, api, short, won, day, fmtTime, type Wallet } from "@/lib/api";
 import { subscribe } from "@/lib/metamask";
 
 export type Connection = {
@@ -42,20 +43,23 @@ type Activity = {
   };
 };
 export function describe(error: unknown) {
-  return (error as { code?: number })?.code === 4001
-    ? "지갑 요청을 취소했어요."
-    : error instanceof Error
-      ? error.message
-      : "잠시 후 다시 시도해 주세요.";
+  const code = (error as { code?: number })?.code;
+  if (code === 4001) return "지갑 요청을 취소했어요.";
+  if (code === 4100) return "MetaMask에서 이 계정의 연결을 허용한 뒤 다시 눌러 주세요.";
+  return error instanceof Error ? error.message : "잠시 후 다시 시도해 주세요.";
 }
 export function PayButton({
   course,
+  price,
+  name,
   claimed,
   connection,
   login,
   done,
 }: {
   course: number;
+  price: number;
+  name: string;
   claimed: boolean;
   connection: Connection;
   login: () => Promise<string>;
@@ -86,7 +90,19 @@ export function PayButton({
     setBusy(true);
     setError("");
     try {
-      const w = await api<Wallet>("/checkouts/" + order.id + "/sandbox-approval", {});
+      let w: Wallet | undefined;
+      try {
+        w = await api<Wallet>("/checkouts/" + order.id + "/sandbox-approval", {});
+      } catch (failure) {
+        if (!(failure instanceof ApiError) || failure.data.code !== "LEDGER_UNAVAILABLE") throw failure;
+        // Approval is durable. Wait for its issued pass without submitting another payment.
+        for (let attempt = 0; attempt < 14; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 1200));
+          const wallet = await api<Wallet>("/wallet");
+          if (wallet.passes.some(pass => pass.course === order.course)) { w = wallet; break; }
+        }
+        if (!w) throw failure;
+      }
       setOrder(null);
       done(w);
     } catch (e) {
@@ -111,17 +127,17 @@ export function PayButton({
         onClick={() => void open()}
       >
         {claimed
-          ? "내 유료 패스 열기"
+          ? "내 패스 열기"
           : connection.checkout === "sandbox"
-            ? "PAYCO 결제 흐름 체험"
-            : "PAYCO 결제 연동 준비 중"}{" "}
+            ? won(price) + "에 패스 구매"
+            : "패스 구매 준비 중"}{" "}
         <ArrowRight size={16} />
       </Action>
       {order && (
-        <Sheet title="부산 유료 패스 결제" onClose={close}>
+        <Sheet title="관광패스 구매" onClose={close}>
           <div className="journey-copy">
-            <span className="journey-label">테스트 결제 · 실제 청구 없음</span>
-            <h3>관광패스 한 장</h3>
+            <div className="provider-line"><Brand name="payco" /> <span>결제 수단</span></div>
+            <h3>{name}</h3>
             <p>매장에서 주문할 음식과 상품은 현장에서 따로 결제해요.</p>
             <div className="journey-pair">
               <span>패스 이용료</span>
@@ -129,7 +145,7 @@ export function PayButton({
             </div>
             {error && <Notice>{error}</Notice>}
             <Action busy={busy} onClick={() => void confirm()}>
-              {order.state === "approved" ? "발급된 패스 확인" : "테스트 결제 승인"}
+              {order.state === "approved" ? "발급된 패스 확인" : "결제하고 패스 받기"}
             </Action>
           </div>
         </Sheet>
@@ -245,7 +261,7 @@ export function GrowthCard({
       {open && (
         <Sheet title="광안리 카페 B" onClose={() => setOpen(false)}>
           <div className="journey-copy">
-            <span className="journey-label">가게 성장 · 테스트 모집</span>
+            <div className="provider-line"><Brand name="giwa" /><span>가게 성장에 참여하기</span></div>
             <h3>바다 앞 카페에 다시 올 이유</h3>
             <p>가게를 찾은 손님들의 쿠폰 이용 기록을 보고 성장 계획을 살펴보세요.</p>
             {activity && (
@@ -294,12 +310,12 @@ export function GrowthCard({
               <>
                 <div className="journey-pair">
                   <span>
-                    {holding.chain === 91342 ? "GIWA Sepolia" : "로컬 투자 체인"} · Dojang
+                    <Brand name="dojang" />
                   </span>
                   <strong>{holding.eligible ? "지정 발급자 증명 확인" : "증명 필요"}</strong>
                 </div>
                 <div className="journey-pair">
-                  <span>내 테스트 투자 권리</span>
+                  <span>내 투자 권리</span>
                   <strong>{holding.quantity}단위</strong>
                 </div>
                 {holding.chain === 91342 && receiptTx && (
@@ -353,7 +369,7 @@ export function GrowthCard({
                       checked={consent}
                       onChange={(e) => setConsent(e.target.checked)}
                     />
-                    테스트 권리 1단위에 참여해요. 지갑에서 네트워크 수수료를 확인할 수 있어요.
+                    권리 1단위를 신청해요. 서명하기 전에 지갑에서 수수료를 확인해 주세요.
                   </label>
                 )}
                 <Action
@@ -375,7 +391,7 @@ export function GrowthCard({
                         ? holding.benefit_open
                           ? "기존 보유 권리 조회 전용"
                           : "재방문 혜택 준비 중"
-                        : "테스트 투자 참여"}
+                        : "투자 참여하기"}
                 </Action>
               </>
             )}
@@ -395,7 +411,7 @@ export function GrowthCard({
                 target="_blank"
                 rel="noreferrer"
               >
-                기존 GIWA 테스트 지급 영수증 ↗
+                GIWA Sepolia 분배 영수증 ↗
               </a>
             </details>
             {error && <Notice>{error}</Notice>}
@@ -449,8 +465,9 @@ export function SettlementPanel() {
       {open && (
         <Sheet title="가맹점 정산" onClose={() => setOpen(false)}>
           <div className="journey-copy">
+            <div className="provider-line"><Brand name="nhn-kcp" /><Brand name="avalanche" /></div>
             <p>
-              쿠폰 할인을 뺀 주문 금액을 확인하세요. 테스트 대금은 다음 정시부터 지급할 수 있어요.
+              할인을 적용한 매장 대금은 다음 정시부터 DEMO 토큰으로 지급돼요.
             </p>
             {!rows.length && !error && <p>아직 정산할 주문이 없어요.</p>}
             {error && <Notice>{error}</Notice>}
@@ -458,16 +475,16 @@ export function SettlementPanel() {
               <div className="journey-order" key={row.order_id}>
                 <div className="journey-pair">
                   <b>쿠폰 #{row.token}</b>
-                  <strong>{won(row.net)}</strong>
+                  <strong>{row.net.toLocaleString("ko-KR")} DEMO</strong>
                 </div>
                 <p>
                   {won(row.gross)} 주문 · {won(row.discount)} 할인
                 </p>
                 <small>
                   {row.paid_tx
-                    ? "테스트 토큰 지급 완료"
+                    ? "지급 완료"
                     : row.accepted_tx
-                      ? "테스트 대금 예치 · 지급 대기"
+                      ? "예치 완료 · 지급 대기"
                       : "결제 승인 대조 대기"}{" "}
                   {row.due && (
                     <>

@@ -5,41 +5,16 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { paidPass, signedTraveler, session } from "./staging-regression.mjs";
 const contractTools = createRequire(new URL("../contracts/package.json", import.meta.url));
 const { Contract, JsonRpcProvider, id: evmHash } = contractTools("ethers");
 const base = process.env.ITGO_TEST_WEB || "http://127.0.0.1:3018";
 const rpcUrl = process.env.ITGO_TEST_RPC || "http://127.0.0.1:8558";
 const runtime = process.env.ITGO_TEST_RUNTIME || fileURLToPath(new URL("../.itgo/", import.meta.url));
 const key = async (name) => (await readFile(path.join(runtime, name), "utf8")).trim();
-function client() {
-  let cookie = "";
-  return async (path, body, status = 200) => {
-    const res = await fetch(base + "/api" + path, {
-      method: body === undefined ? "GET" : "POST",
-      headers: { Cookie: cookie, "Content-Type": "application/json", "X-ITGO-Request": "1" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (res.headers.getSetCookie().length)
-      cookie = res.headers
-        .getSetCookie()
-        .map((x) => x.split(";")[0])
-        .join("; ");
-    const payload = await res.text();
-    let data;
-    try {
-      data = payload ? JSON.parse(payload) : {};
-    } catch {
-      data = {};
-    }
-    const accepted = Array.isArray(status) ? status : [status];
-    assert.ok(
-      accepted.includes(res.status),
-      path + " response " + res.status + " " + (data.code || ""),
-    );
-    return data;
-  };
-}
-const guest = client(),
+const client = () => session(base).request;
+const signed = await signedTraveler(base);
+const guest = signed.request,
   stranger = client(),
   cafe = client(),
   grill = client();
@@ -67,19 +42,31 @@ await db.connect();
 try {
   const catalog = await guest("/catalog");
   assert.equal(catalog.courses.length, 3);
+  for (const course of catalog.courses) {
+    assert.equal(course.kind, "paid");
+    assert.equal(course.price, 3000);
+    assert.equal(course.premium_price, course.price);
+  }
   await stranger("/merchant/state", undefined, 401);
   await guest("/session", {});
   await stranger("/session", {});
-  const [first, again] = await Promise.all([guest("/passes/11", {}), guest("/passes/11", {})]);
+  await guest("/passes/11", {}, [404, 405]);
+  await stranger("/checkouts/11", {}, 401);
+  const [first, again] = await Promise.all([paidPass(signed, 11), paidPass(signed, 11)]);
   assert.deepEqual(first.passes, again.passes);
   assert.equal(first.tickets.length, 3);
+  const offer = catalog.courses.find((course) => course.id === 11);
+  assert.equal(first.passes[0].course, offer.premium_course);
+  const advertised = catalog.stops.filter((stop) => stop.course === offer.id);
+  assert.deepEqual(first.tickets.map((ticket) => [ticket.shop, ticket.discount]),
+    advertised.map((stop) => [stop.id, stop.discount]));
   const cafeTicket = first.tickets.find((t) => t.shop === 2);
   assert.ok(cafeTicket);
-  const issuance = await guest("/passes/11/receipt");
+  const issuance = await guest("/passes/21/receipt");
   assert.equal(issuance.verified, true);
   assert.equal(issuance.tx, first.passes[0].tx);
   assert.deepEqual(issuance.tickets.map(t => [t.token, t.shop]), first.tickets.map(t => [t.token, t.shop]));
-  await stranger("/passes/11/receipt", undefined, 404);
+  await stranger("/passes/21/receipt", undefined, 404);
   await guest("/tickets/" + cafeTicket.token + "/receipt", undefined, 404);
   await stranger("/tickets/" + cafeTicket.token + "/qr", {}, 409);
   const initial = await cafe("/merchant/login", { shop: 2, key: await key("cafe-key") });
@@ -126,6 +113,7 @@ try {
   for (const p of [proof, await cafe("/merchant/proof/" + duplicate.order_id)]) {
     assert.deepEqual(p.history.map(r => [r.order_id, r.reason, r.discount, r.verified]), outcomes);
     assert.equal(p.shop_uses, state.totals.uses);
+    assert.equal(p.coupon_uses, 1);
   }
   const cafeUses = await cafe("/merchant/uses");
   assert.ok(cafeUses.orders.some(r => r.order_id === order));
@@ -158,8 +146,8 @@ try {
   assert.equal(stored.discount, 1000);
   assert.equal(stored.reason, 0);
   // Two terminals present the same unused coupon at once, each with its own physical order.
-  const another = await guest("/passes/12", {});
-  const second = another.tickets.find((t) => t.course === 12 && t.shop === 2);
+  const another = await paidPass(signed, 12);
+  const second = another.tickets.find((t) => t.course === 22 && t.shop === 2);
   const secondQr = await guest("/tickets/" + second.token + "/qr", {});
   const contenders = await Promise.all(
     [randomUUID(), randomUUID()].map(async (id) => {
@@ -171,8 +159,8 @@ try {
   );
   assert.deepEqual(contenders.map((r) => r.reason).sort(), [0, 5]);
   // Represent an interrupted worker after the local chain mined its transaction but before the DB write.
-  const recovered = await guest("/passes/13", {});
-  const third = recovered.tickets.find((t) => t.course === 13 && t.shop === 2);
+  const recovered = await paidPass(signed, 13);
+  const third = recovered.tickets.find((t) => t.course === 23 && t.shop === 2);
   const thirdQr = await guest("/tickets/" + third.token + "/qr", {});
   const recoveryId = randomUUID();
   const hash = createHash("sha256").update(thirdQr.code).digest("hex");

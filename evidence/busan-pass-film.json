@@ -1,0 +1,112 @@
+{
+  "date": "2026-11-25",
+  "traveler": "0xd125bb443f473B0E95fB6aD80375559d0E0b0E85",
+  "login": "SIWE signed in the official MetaMask Chrome extension 13.58.0",
+  "pass": {
+    "paymentMethod": "PAYCO",
+    "priceKrw": 3000,
+    "approval": "ITGO partner checkout simulation",
+    "chain": 56357,
+    "campaign": 21,
+    "tx": "0x3c7098c3c618c0a21deb6fef457eb79c643947919887a6e691021ec717f642a3",
+    "block": 24606,
+    "coupons": [
+      {
+        "shop": 1,
+        "token": 13
+      },
+      {
+        "shop": 2,
+        "token": 14
+      },
+      {
+        "shop": 3,
+        "token": 15
+      }
+    ]
+  },
+  "firstOrder": {
+    "order": "fba4adb4-b8ac-47e1-a3c8-37ceb158b822",
+    "token": 14,
+    "shop": 2,
+    "gross": 6000,
+    "discount": 1000,
+    "result": "USED",
+    "tx": "0x122de3f74105a3f58b39280fa8c3f696ad1bb052866cb6d37382d1a78b901e18",
+    "block": 24607,
+    "blockHash": "0x8243663f9fdb005370e02699bf1684545626b8414cf5112bb861c699a4f042d5",
+    "eventIndex": 3
+  },
+  "repeatOrder": {
+    "order": "1649444c-c68e-42da-8a59-fc95c8a0828c",
+    "token": 14,
+    "shop": 2,
+    "gross": 6000,
+    "discount": 0,
+    "result": "ALREADY_USED",
+    "tx": "0xec0aad9132b4f6f598eeffdfca188f2fceb329d10c4c19a531400a3fe433ad70",
+    "block": 24609,
+    "blockHash": "0x2d3f4fd80ce66274c25e660eb2c70673860e202575b7eec7f038fdbaad8cf3cb",
+    "eventIndex": 1
+  },
+  "shopUsesOfThisCoupon": 1,
+  "giwaActivity": {
+    "chain": 91342,
+    "tx": "0xedad164e39f269a50446c8e200febf05d691c273d76cd03e885e67f91442ee9d",
+    "registry": "0x33a53F7f6b2269f4A0581Dd09325fb5680f80b28",
+    "sourceTx": "0x122de3f74105a3f58b39280fa8c3f696ad1bb052866cb6d37382d1a78b901e18",
+    "sourceBlockHash": "0x8243663f9fdb005370e02699bf1684545626b8414cf5112bb861c699a4f042d5",
+    "sourceEventIndex": 3
+  },
+  "dojang": {
+    "issuedTx": "0xf1a8d410cf6d0a5e20a33360b5549c568e522870517fd84c9423f9348295ce14",
+    "uid": "0xaaffa8858833199a11bb68994336f9f0cd60b47e7c1184beaa358c4e6dc6cfe2",
+    "issuer": "0x63CCe2b569A7bC35895ee24306c1512fefc06121",
+    "schemaAttester": "0xaa92f8c143657dde575de430aecaea6ca91f2e6072339b16932d426895d8d678"
+  },
+  "participation": {
+    "chain": 91342,
+    "tx": "0x8aede927aac0c4c9ac85d84455b3c5f0edfc92c05681915aea4ecdd650a20c00",
+    "contract": "0xC0234165Ed380D8e537348e89577A371B329aEf8",
+    "block": 42240100,
+    "unitsContract": "0xbA39D6377c077d7589eeDb181faD1d72632fF54B",
+    "tokenId": "2",
+    "units": 1
+  },
+  "returnBenefit": {
+    "chain": 56357,
+    "campaign": 31,
+    "tx": "0xa6f93ca6d9b0d62eff2021f525bd11e63aa7a37e512b5e03689802aed5d2f2f0",
+    "block": 24617,
+    "coupons": [
+      {
+        "shop": 2,
+        "token": 16
+      }
+    ]
+  },
+  "merchantPayout": {
+    "chain": 56357,
+    "unit": "DEMO",
+    "net": 5000,
+    "due": "2026-11-25T06:00:00.000Z",
+    "accepted": "0xdd255799a19af3807fea876ff2b764a6c136a3c5552652f707bc9399fe619804",
+    "paid": "0xcc83b49e6039a9038ed6182b8a10605216ca6397e76e960fa42d44b5401ca868",
+    "recipient": "0x9b214c77Bf2ECe0e526B0Da0896437a3F8befcf2",
+    "asset": "0xD850E2b7a2689ac15AcF78D222FB287C8e74F52A",
+    "couponUsedAt": "2026-11-25T05:35:15.000Z",
+    "escrowAcceptedAt": "2026-11-25T05:35:19.000Z",
+    "paidAt": "2026-11-25T06:00:04.000Z",
+    "secondsFromCouponUse": 1489
+  },
+  "sharedReceipt": {
+    "verified": true,
+    "tx": "0x122de3f74105a3f58b39280fa8c3f696ad1bb052866cb6d37382d1a78b901e18",
+    "blockHash": "0x8243663f9fdb005370e02699bf1684545626b8414cf5112bb861c699a4f042d5",
+    "eventIndex": 3,
+    "activityTx": "0xedad164e39f269a50446c8e200febf05d691c273d76cd03e885e67f91442ee9d",
+    "merchantUsesOfCoupon": 1,
+    "repeatWithoutPayout": true,
+    "payoutsForCouponAfterSettlement": 1
+  }
+}

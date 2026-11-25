@@ -41,7 +41,7 @@ node tools/staging.mjs up
 
 Windows에서 이 PC의 보호된 테스트 설정을 사용하는 실행 명령은 `./tools/kcp-staging.ps1 -SimulateCheckout -SettleTestOrders`입니다. 새 PC에서는 같은 환경 변수를 팀의 비밀 저장소에서 주입하세요. 브라우저에는 공개 체인 식별자와 영수증 링크만 전달합니다.
 
-실행 순서는 지갑 연결 → 부산 유료 패스 → 카페 QR 사용 → 매장 정산 → 여행 기록의 가게 성장 계획 → 투자 권리 및 재방문 쿠폰입니다. GIWA 공개망은 `safe` 블록에 투자 거래가 포함된 뒤 쿠폰을 발급합니다. 네트워크 상황에 따라 지갑에 거래가 보인 뒤에도 수 분 동안 대기할 수 있습니다. [Dojang 공식 테스트 발급 경로](https://docs.giwa.io/get-started/giwa-playground) · [공개 테스트넷 실행 영수증](../../evidence/public-service-journey.json)
+실행 순서는 지갑 연결 → 부산 관광패스 구매 → 카페 QR 사용 → 매장 정산 → 여행 기록의 가게 성장 계획 → 투자 권리 및 재방문 쿠폰입니다. GIWA 공개망은 `safe` 블록에 투자 거래가 포함된 뒤 쿠폰을 발급합니다. 네트워크 상황에 따라 지갑에 거래가 보인 뒤에도 수 분 동안 대기할 수 있습니다. [Dojang 공식 테스트 발급 경로](https://docs.giwa.io/get-started/giwa-playground) · [공개 테스트넷 실행 영수증](../../evidence/public-service-journey.json)
 
 ### 로컬 회귀 검증
 

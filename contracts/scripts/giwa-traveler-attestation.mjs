@@ -4,7 +4,7 @@ import { Contract, JsonRpcProvider, Wallet, ZeroHash, parseEther } from "ethers"
 import { confirmed } from "./confirmed.mjs";
 
 const p = new JsonRpcProvider(process.env.ITGO_GIWA_RPC || "https://sepolia-rpc.giwa.io");
-const file = new URL("../../evidence/giwa-traveler-attestation.json", import.meta.url);
+const file = process.env.ITGO_ATTESTATION_RESULT || new URL("../../evidence/giwa-traveler-attestation.json", import.meta.url);
 const offering = JSON.parse(
   await readFile(new URL("../deployments/giwa-investment.json", import.meta.url))
 );

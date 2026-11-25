@@ -44,6 +44,8 @@ type View = "explore" | "pass" | "wallet" | "report";
 const pages: View[] = ["explore", "pass", "wallet", "report"];
 const blank: Wallet = { passes: [], tickets: [], reservations: [] };
 
+import { Brand } from "./Brand";
+
 export default function Traveler() {
   const [catalog, setCatalog] = useState<Catalog>({ courses: [], stops: [] });
   const [wallet, setWallet] = useState<Wallet>(blank);
@@ -57,8 +59,7 @@ export default function Traveler() {
     [city, setCity] = useState(false);
   const [shop, setShop] = useState<Shop | null>(null),
     [detail, setDetail] = useState<Ticket | null>(null);
-  const [tier, setTier] = useState<"free" | "premium">("free"),
-    [reservation, setReservation] = useState(false);
+  const [reservation, setReservation] = useState(false);
   const [dayValue, setDayValue] = useState(""),
     [guests, setGuests] = useState(2);
   const [travelDate, setTravelDate] = useState("");
@@ -206,7 +207,7 @@ export default function Traveler() {
   const course = catalog.courses.find((c) => c.id === selected) || catalog.courses[0];
   const stops = catalog.stops.filter((s) => s.course === course?.id);
   const filtered = catalog.courses.filter((c) => theme === "전체" || c.theme.includes(theme));
-  const claimed = wallet.passes.some((p) => p.course === course?.id);
+
   const used = wallet.tickets.filter((t) => t.state === "used");
   const saved = used.reduce((n, t) => n + (t.saved || 0), 0);
   const active = wallet.tickets.filter((t) => t.state === "available").length;
@@ -361,7 +362,6 @@ export default function Traveler() {
                   <div className="cta-row">
                     <Action
                       onClick={() => {
-                        setTier("free");
                         setPage("pass");
                       }}
                     >
@@ -394,77 +394,28 @@ export default function Traveler() {
                 </div>
                 <section className="card">
                   <span className="eyebrow">관광패스</span>
-                  <h2>여행에 맞는 패스를 고르세요</h2>
-                  <div className="segmented" aria-label="관광패스 종류">
-                    {(["free", "premium"] as const).map((t) => (
-                      <button
-                        key={t}
-                        aria-pressed={tier === t}
-                        className={tier === t ? "active" : ""}
-                        onClick={() => setTier(t)}
-                      >
-                        {t === "free" ? (
-                          "무료 패스"
-                        ) : (
-                          <>
-                            유료 패스
-                          </>
-                        )}
+                  <h2>이 패스로 받는 혜택</h2>
+                  <div className="price-row">
+                    <div>
+                      <b>가게별 쿠폰 {stops.length}장</b>
+                      <small>원하는 순서로 방문하고 가게마다 한 번씩 쓸 수 있어요.</small>
+                    </div>
+                    <strong>{won(course.premium_price)}</strong>
+                  </div>
+                  <div className="stops">
+                    {stops.map((s) => (
+                      <button key={s.id} className="stop" onClick={() => setShop(s)}>
+                        <ProductPhoto src={s.venue_photo} alt={s.venue_alt} sizes="46px" />
+                        <span><b>{s.name}</b><small>{s.benefit}</small></span>
+                        <ChevronRight size={16} />
                       </button>
                     ))}
                   </div>
-                  <div className="price-row">
-                    <div>
-                      <b>
-                        {tier === "free" ? `가게별 쿠폰 ${stops.length}장` : "제휴점 추가 할인"}
-                      </b>
-                      <small>
-                        {tier === "free"
-                          ? "원하는 순서로, 가게마다 한 번씩 쓸 수 있어요."
-                          : "카페 쿠폰과 함께 코스 내 식당·소품샵에서 1,500원을 더 할인받아요."}
-                      </small>
-                    </div>
-                    <strong>{tier === "free" ? "0원" : won(course.premium_price)}</strong>
-                  </div>
-                  {tier === "free" && (
-                    <div className="stops">
-                      {stops.map((s) => (
-                        <button key={s.id} className="stop" onClick={() => setShop(s)}>
-                          <ProductPhoto src={s.venue_photo} alt={s.venue_alt} sizes="46px" />
-                          <span>
-                            <b>{s.name}</b>
-                            <small>{s.benefit}</small>
-                          </span>
-                          <ChevronRight size={16} />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {tier === "free" ? (
-                    <>
-                      <small className="hint">음식과 상품은 가게에서 따로 결제해요.</small>
-                      <Action
-                        busy={busy}
-                        onClick={() =>
-                          act(async () => {
-                            if (!claimed) {
-                              const issued = await api<Wallet>("/passes/" + course.id, {});
-                              setWallet(issued);
-                              const count = issued.tickets.filter((t) => t.course === course.id).length;
-                              setMessage(`제휴 가게 쿠폰 ${count}장이 내 패스에 담겼어요.`);
-                            }
-                            setPage("wallet");
-                          })
-                        }
-                      >
-                        {claimed ? "내 패스 열기" : "무료 패스 받기"} <TicketIcon size={17} />
-                      </Action>
-                    </>
-                  ) : (
-                    <PayButton course={course.id} connection={connection} login={login}
-                      claimed={wallet.passes.some(p=>p.course===course.premium_course)}
-                      done={w=>{if(w)setWallet(w);setPage("wallet");}}/>
-                  )}
+                  <small className="hint">음식과 상품은 가게에서 따로 결제해요.</small>
+                  <PayButton course={course.id} price={course.premium_price} name={course.name}
+                    connection={connection} login={login}
+                    claimed={wallet.passes.some(p=>p.course===course.premium_course)}
+                    done={w=>{if(w)setWallet(w);setPage("wallet");}}/>
                 </section>
                 {stops.some((x) => x.id === 1) && (
                   <button
@@ -501,7 +452,7 @@ export default function Traveler() {
                       <div className="pass-group" key={p.id}>
                         <div className="pass-banner">
                           <span>
-                            <TicketIcon size={16} /> {p.kind==="holder"?"투자자 재방문 혜택":p.kind==="paid"?"부산 유료 패스":"부산 로컬패스"}
+                            <TicketIcon size={16} /> {p.kind==="holder"?"투자자 재방문 혜택":"부산 관광패스"}
                           </span>
                           <h2>{p.name}</h2>
                           <div className="pass-record-line">
@@ -682,7 +633,7 @@ export default function Traveler() {
         </Sheet>
       )}
       {accountPanel&&<Sheet title={connection.address?"연결된 지갑":"지갑 로그인"} onClose={()=>{setAccountPanel(false);setError("");}}>
-        <div className="journey-copy">{connection.address?<><small>MetaMask · 서명 확인 완료</small>
+        <div className="journey-copy">{connection.address?<><div className="provider-line"><Brand name="metamask" /> <small>지갑 서명 확인 완료</small></div>
         <p className="journey-address">{connection.address}</p>
         {connection.payco_linked?<p>PAYCO 계정을 연결했어요.</p>:connection.payco_available&&<Action secondary onClick={()=>void api<{url:string}>("/account/payco",{}).then(v=>location.assign(v.url)).catch(e=>setError(describe(e)))}>PAYCO 계정 연결</Action>}
         <Action secondary onClick={()=>void api("/login/logout",{}).then(async()=>{setConnection(await api<Connection>("/journey"));await refresh();setAccountPanel(false);})}>지갑 로그아웃</Action>

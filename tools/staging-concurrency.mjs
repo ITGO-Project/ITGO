@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { session, until } from "./staging-regression.mjs";
+import { paidPass, session, signedTraveler, until } from "./staging-regression.mjs";
 
 export async function checkSlowChain(stage, replica) {
   const { db, rpc, base } = stage;
   const clients = await Promise.all(
     Array.from({ length: 10 }, async (_, i) => {
-      const guest = session(i % 2 ? replica : base);
-      await guest.request("/session", {});
-      return guest;
+      const guest = await signedTraveler(i % 2 ? replica : base, base);
+      const checkout = await guest.request("/checkouts/13", {});
+      return { guest, checkout };
     })
   );
-  const tourist = session(base),
-    merchant = session(replica);
+  const tourist = await signedTraveler(base),
+    merchant = session(replica, base);
   await tourist.request("/session", {});
-  const wallet = await tourist.request("/passes/11", {});
+  const wallet = await paidPass(tourist, 11);
   const ticket = wallet.tickets.find((t) => t.shop === 1);
   const qr = await tourist.request("/tickets/" + ticket.token + "/qr", {});
   await merchant.request("/merchant/login", { shop: 1, key: stage.grillKey });
@@ -24,7 +24,7 @@ export async function checkSlowChain(stage, replica) {
   await rpc("evm_setAutomine", [false]);
   let requests = [];
   try {
-    requests = clients.map((g) => g.request("/passes/13", {}, [200, 503]));
+    requests = clients.map(({guest, checkout}) => guest.request("/checkouts/" + checkout.id + "/sandbox-approval", {}, [200, 503]));
     requests.push(
       merchant.request(
         "/merchant/orders",
@@ -86,7 +86,7 @@ export async function checkSlowChain(stage, replica) {
     "all independent guest passes in wallets",
     async () =>
       (
-        await Promise.all(clients.map((g) => g.request("/wallet")))
+        await Promise.all(clients.map(({guest}) => guest.request("/wallet")))
       ).every((w) => w.tickets.length === 2),
     60000
   );
@@ -103,7 +103,7 @@ export async function checkSlowChain(stage, replica) {
   );
   const proof = await merchant.request("/merchant/proof/" + order);
   assert.ok(proof.verified);
-  assert.equal(proof.receipt.discount, 2000);
+  assert.equal(proof.receipt.discount, ticket.discount);
   console.log(
     "PASS: 2 API processes, 11 outstanding operations, catalog/readiness available with mining paused"
   );

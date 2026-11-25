@@ -52,11 +52,6 @@ class ApiController {
     return travel.wallet(access.guest(req, null, false).id());
   }
 
-  @PostMapping("/passes/{course}")
-  Map<String, Object> issue(@PathVariable int course, HttpServletRequest req) {
-    return travel.issue(access.guest(req, null, false), course);
-  }
-
   @PostMapping("/tickets/{token}/qr")
   Map<String, Object> qr(@PathVariable long token, HttpServletRequest req) {
     return travel.qr(access.guest(req, null, false).id(), token);

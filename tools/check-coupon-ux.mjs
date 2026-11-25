@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { browserCookies, signedTraveler } from "./staging-regression.mjs";
 
 // The rehearsal runs these edge cases on a separate order after the primary journey.
 export async function checkCouponUx(browser, terminalContext, base) {
@@ -10,12 +11,12 @@ export async function checkCouponUx(browser, terminalContext, base) {
   const till = await terminalContext.newPage();
   const button = (p, name) => p.getByRole("button", { name, exact: true });
   try {
+    await traveler.addCookies(browserCookies(await signedTraveler(base), base));
     await Promise.all([page.goto(base), till.goto(base + "/merchant")]);
     await button(page, "이 코스의 패스 보기").click();
-    await page.getByRole("button", { name: /^유료 패스/ }).click();
-    assert.equal(await button(page, "무료 패스 받기").count(), 0);
-    await button(page, "무료 패스 보기").click();
-    await button(page, "무료 패스 받기").click();
+    assert.equal(await page.getByRole("button", {name: /무료 패스|유료 패스/}).count(), 0);
+    await button(page, "3,000원에 패스 구매").click();
+    await button(page, "결제하고 패스 받기").click();
     const show = button(page, "광안리 카페 B QR 보기");
     await show.waitFor();
     const target = await show.boundingBox();

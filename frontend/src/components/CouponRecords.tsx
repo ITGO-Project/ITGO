@@ -20,6 +20,8 @@ import {
   type Proof,
 } from "@/lib/api";
 
+import { Brand } from "./Brand";
+
 function RemoteRecord<T>({ path, children }: { path: string; children: (data: T) => ReactNode }) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
@@ -83,6 +85,7 @@ function LedgerDetails({
         <div>
           <dt>네트워크</dt>
           <dd>
+            {record.chain_id === 56357 && <div className="provider-line"><Brand name="nhn-kcp" /><Brand name="avalanche" /></div>}
             {record.network} · 체인 {record.chain_id}
           </dd>
         </div>
@@ -260,6 +263,7 @@ export function MerchantCouponHistory({
 }) {
   return (
     <section className="card coupon-history" aria-label="같은 쿠폰의 사용 기록">
+      {proof.chain_id === 56357 && <div className="provider-line"><Brand name="nhn-kcp" /><Brand name="avalanche" /></div>}
       <h2>쿠폰 #{proof.receipt.token} 사용 기록</h2>
       {proof.history.map((row) => {
         const selected = row.order_id === proof.receipt.order_id;
@@ -290,9 +294,9 @@ export function MerchantCouponHistory({
       <div className="history-total">
         <span>
           <CircleCheck size={17} />
-          매장 누적 사용
+          이 쿠폰의 매장 사용
         </span>
-        <strong>{proof.shop_uses.toLocaleString("ko-KR")}건</strong>
+        <strong>{proof.coupon_uses.toLocaleString("ko-KR")}건</strong>
       </div>
     </section>
   );

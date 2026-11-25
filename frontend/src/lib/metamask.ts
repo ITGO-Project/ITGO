@@ -81,12 +81,26 @@ export async function subscribe(
           },
         ],
       });
+      // Adding a chain and selecting it are separate wallet operations.
+      await p.request({ method: "wallet_switchEthereumChain", params: [{ chainId: desired }] });
     }
   }
   if (Number(await p.request({ method: "eth_chainId" })) !== intent.chain)
     throw new Error("투자 테스트 네트워크를 확인해 주세요.");
-  return p.request<string>({
+  const transaction = {
     method: "eth_sendTransaction",
     params: [{ from: address, to: intent.to, data: intent.data, value: "0x0" }],
-  });
+  };
+  try {
+    return await p.request<string>(transaction);
+  } catch (error) {
+    // 4100 means no signature was requested. A newly added network can need account consent.
+    if ((error as { code?: number }).code !== 4100) throw error;
+    await p.request({ method: "wallet_requestPermissions", params: [{ eth_accounts: {} }] });
+    const [selected] = await p.request<string[]>({ method: "eth_accounts" });
+    if (selected?.toLowerCase() !== address.toLowerCase() ||
+        Number(await p.request({ method: "eth_chainId" })) !== intent.chain)
+      throw new Error("참여를 신청한 지갑과 네트워크를 다시 확인해 주세요.");
+    return p.request<string>(transaction);
+  }
 }

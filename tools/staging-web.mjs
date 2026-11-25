@@ -1,5 +1,6 @@
 import http from "node:http";
 import { once } from "node:events";
+import { browserCookies } from "./staging-regression.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
@@ -44,15 +45,7 @@ export async function verifyScreens(url, result) {
       locale: "ko-KR",
     });
     async function page(context, session, path) {
-      const source = session.cookie(),
-        separator = source.indexOf("=");
-      await context.addCookies([
-        {
-          name: source.slice(0, separator),
-          value: source.slice(separator + 1),
-          url,
-        },
-      ]);
+      await context.addCookies(browserCookies(session, url));
       const tab = await context.newPage();
       await tab.goto(url + path);
       return tab;

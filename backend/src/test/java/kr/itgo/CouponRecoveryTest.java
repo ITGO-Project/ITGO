@@ -30,11 +30,11 @@ class CouponRecoveryTest {
     db.update("insert into guest values(?,?,?,now()+interval '1 day')",
         id, Access.digest(id.toString()), wallet);
     var guest = new Access.Guest(id, wallet);
-    when(ledger.issue(eq(11), eq(wallet), anyString())).thenAnswer(invocation -> {
+    when(ledger.issue(eq(21), eq(wallet), anyString())).thenAnswer(invocation -> {
       assertFalse(TransactionSynchronizationManager.isActualTransactionActive(), "RPC holds a DB transaction");
       throw new ApiProblem(503, "LEDGER_UNAVAILABLE", "pending");
     });
-    assertThrows(ApiProblem.class, () -> travel.issue(guest, 11));
+    assertThrows(ApiProblem.class, () -> travel.issueGranted(guest, 21));
     assertEquals(1, count("select count(*) from pass_intent where guest=? and not finished", id));
     assertEquals(0, count("select count(*) from pass where guest=?", id));
   }

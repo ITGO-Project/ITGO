@@ -137,9 +137,8 @@ try {
     (await wallet()).tickets.find((t) => t.course === course && t.shop === 2);
   if (!(await ticket(21))) {
     await page.getByRole("button", { name: "이 코스의 패스 보기" }).click();
-    await page.getByRole("button", { name: "유료 패스", exact: true }).click();
-    await page.getByRole("button", { name: "PAYCO 결제 흐름 체험" }).click();
-    await page.getByRole("button", { name: "테스트 결제 승인" }).click();
+    await page.getByRole("button", { name: "3,000원에 패스 구매" }).click();
+    await page.getByRole("button", { name: "결제하고 패스 받기" }).click();
   }
   const first = await eventually("paid pass", () => ticket(21));
   const pass = await verifiedPass(21);
@@ -222,7 +221,7 @@ try {
     await page.goto(site + "/?view=report");
     await page.getByRole("button", { name: "광안리 카페의 성장 계획" }).click();
     await page.getByRole("checkbox").check();
-    await page.getByRole("button", { name: "테스트 투자 참여", exact: true }).click();
+    await page.getByRole("button", { name: "투자 참여하기", exact: true }).click();
     await eventually("signed participation", () => result.participation);
   }
   const transaction = await rpc.getTransaction(result.participation);

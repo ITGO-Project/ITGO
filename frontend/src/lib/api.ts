@@ -100,6 +100,7 @@ export type Proof = CouponReceipt & {
   receipt: Entry;
   history: (Pick<Entry, "order_id" | "reason" | "discount" | "block_no"> & { verified: boolean })[];
   shop_uses: number;
+  coupon_uses: number;
 };
 export class ApiError extends Error {
   constructor(

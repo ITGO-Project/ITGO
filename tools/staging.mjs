@@ -15,6 +15,8 @@ import {
   session,
   restartRegression,
   upgradeInFlight,
+  paidPass,
+  signedTraveler,
 } from "./staging-regression.mjs";
 import { gateway, verifyScreens } from "./staging-web.mjs";
 import { checkSlowChain } from "./staging-concurrency.mjs";
@@ -583,9 +585,16 @@ try {
   if (check && oldJar) {
     selectedJar = oldJar;
     await startApi();
-    const user = session(base);
-    await user.request("/session", {});
-    const before = await user.request("/passes/11", {});
+    let user = session(base);
+    const catalog = await user.request("/catalog");
+    let before;
+    if (catalog.courses[0].kind === "paid") {
+      user = await signedTraveler(base);
+      before = await paidPass(user, 11);
+    } else {
+      await user.request("/session", {});
+      before = await user.request("/passes/11", {});
+    }
     await upgradeInFlight(
       {
         ...stage,
@@ -597,7 +606,7 @@ try {
       user,
       before
     );
-    const receipt = await user.request("/passes/11/receipt");
+    const receipt = await user.request("/passes/" + before.passes[0].course + "/receipt");
     assert.ok(receipt.verified);
     assert.equal(receipt.tx, before.passes[0].tx);
     console.log("PASS: previous schema and existing pass upgraded");

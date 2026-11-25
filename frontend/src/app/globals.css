@@ -1972,4 +1972,11 @@ summary {
 .journey-order small { display:block; }
 .journey-consent { display:flex; align-items:flex-start; gap:9px; font-size:14px; line-height:1.5; }
 .journey-consent input { margin-top:4px; }
+.provider-line { display:flex; flex-wrap:wrap; align-items:center; gap:12px; min-height:27px; color:var(--muted); font-size:13px; font-weight:600; }
+.provider-brand { display:inline-flex; align-items:center; gap:5px; color:var(--ink); font-size:14px; font-weight:700; white-space:nowrap; }
+.provider-brand img { display:block; height:22px; width:auto; object-fit:contain; }
+.brand-payco img { width:70px; }
+.brand-nhn-kcp img { width:73px; }
+.brand-giwa img, .brand-avalanche img, .brand-dojang img, .brand-metamask img { width:22px; }
+.coupon-history > .provider-line { margin-bottom:9px; }
 .journey-address { overflow-wrap:anywhere; }

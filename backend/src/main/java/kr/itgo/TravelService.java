@@ -32,13 +32,20 @@ class TravelService {
         "courses",
         db.queryForList(
             """
-            select c.*,p.price as premium_price,p.id as premium_course from course c
-            left join course p on p.parent=c.id and p.kind='paid' where c.kind='free' order by c.id
+            select c.id,c.name,c.theme,c.minutes,c.description,c.cover,c.cover_alt,
+                   p.kind,p.price,p.price as premium_price,p.id as premium_course
+            from course c join course p on p.parent=c.id and p.kind='paid' order by c.id
             """),
         "stops",
         db.queryForList(
-            "select stop.course,stop.seq,shop.* from stop join shop on shop.id=stop.shop join"
-                + " course c on c.id=stop.course where c.kind='free' order by stop.course,seq"));
+            """
+            select p.parent as course,st.seq,s.id,s.name,s.area,s.category,s.photo,s.photo_alt,
+                   s.venue_photo,s.venue_alt,s.minimum,coalesce(st.discount_override,s.discount) as discount,
+                   case when st.discount_override is null then s.benefit
+                        else to_char(st.discount_override,'FM999,999') || '원 할인' end as benefit
+            from course p join stop st on st.course=p.id join shop s on s.id=st.shop
+            where p.kind='paid' order by p.parent,st.seq
+            """));
   }
 
   Map<String, Object> wallet(UUID guest) {
@@ -129,12 +136,6 @@ class TravelService {
         pass.get("block_no"),
         "tickets",
         tickets);
-  }
-
-  public Map<String, Object> issue(Access.Guest guest, int course) {
-    if (db.queryForList("select 1 from course where id=? and kind='free'", Integer.class, course)
-        .isEmpty()) throw ApiProblem.missing();
-    return issueGranted(guest, course);
   }
 
   Map<String, Object> issueGranted(Access.Guest guest, int course) {
